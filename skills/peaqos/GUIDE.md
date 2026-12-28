@@ -1,12 +1,12 @@
 # peaqOS Operator Guide
 
-Framework-agnostic manual for the `peaqos` CLI. Any agent or human can read and follow this top-to-bottom. Covers both agung testnet and mainnet.
+Framework-agnostic manual for the `peaqos` CLI. Any agent or human can read and follow this top-to-bottom. Covers mainnet, and setup and previews on the agung testnet.
 
 ---
 
 ## Install
 
-Requires Python ≥ 3.10 and CLI 0.0.9 or newer. If older, run `pip install -U peaq-os-cli` before continuing.
+Requires Python ≥ 3.10 and CLI 0.1.5 or newer. If older, run `pip install -U peaq-os-cli` before continuing.
 
 **From PyPI:**
 
@@ -32,7 +32,7 @@ peaqos --version
 
 ## Demo happy path {#demo-happy-path}
 
-A testnet walkthrough for activation, a first event and an MCR query. The agung oracle had a committed PEAQ price on 2026-09-16 (the entry bond previewed at 0.4 PEAQ plus 0.05 PEAQ gas headroom). If a preview ever returns `ORACLE_UNPRICED`, stop and wait for the oracle; do not claim the demo completed.
+A testnet walkthrough: set up a wallet and preview an activation. Activation is not possible on the agung testnet with the current release. It reverts there, even after a successful preview, so this walkthrough ends at the preview and spends no real money.
 
 ### Step 1: Install CLI
 
@@ -44,23 +44,19 @@ pip install peaq-os-cli
 ### Step 2: Configure environment {#step-2-init}
 
 ```bash
-peaqos init
+peaqos init --network testnet --deployment-id agung-dev
 ```
 
 When prompted:
-- **Network:** `testnet`
 - **Private key source:** `generate` (creates a fresh keypair; save the key securely). Alternatively, choose `wallet` to create an OWS encrypted vault wallet: see `#admin-wallet-options` for details.
 - **RPC URL:** `https://peaq-agung.api.onfinality.io/public`
-- **Deployment ID:** `agung-2026-08-28` (`TOKENOMICS_DEPLOYMENT_ID`, required by activate, machine and monetize).
-- **MCR API URL:** `https://mcr.peaq.xyz`
+- **Deployment ID:** `agung-dev` (written as `PEAQOS_DEPLOYMENT_ID`). Unset means `peaq-mainnet`, so never leave it out.
+- **Solana RPC URL:** accept the default; the demo does not use it.
 - **Gas Station URL:** leave blank (not available on agung)
-- **Event Registry address:** the only contract address the wizard asks for; enter the agung value from `examples/.env.example` (`0x2DAD8905380993940e340C5cE6d313d5c2780040`, no agung default in any CLI version). `IDENTITY_REGISTRY_ADDRESS`, `IDENTITY_STAKING_ADDRESS` and `MACHINE_NFT_ADDRESS` have no agung default either: fill them in `.env` after the wizard.
 - **Orchestration API URL:** the default Machine Markets API is `https://orchestration.peaq.xyz`. Use that unless your platform admin gave you a different URL. If you're not planning to use Scale (Phase 9), hit enter to leave it blank.
 - **Orchestration API key:** leave blank unless your deployment requires one. If you later see an `AUTH_REQUIRED` error from a Scale command, that's the signal to set this and re-run.
 
-The Event Registry default depends on the CLI version. On peaq mainnet, CLI 0.0.13 or newer writes the Tokenomics 2.0 EventRegistry `0xA1e7F1d7B24dAb55Dc92491e6d9B89F6E925Ad1e` with a `.env` comment naming it, so there is nothing to set by hand; an `EVENT_REGISTRY_ADDRESS` already in the environment still wins, and the CLI loads an existing `.env` into the environment before init, so edit a stale 1.0 value in `.env` to the 2.0 address (or remove the line) and unset a stale export first. CLI 0.0.10 to 0.0.12 prefill the mainnet network default, which is the 1.0 registry `0x43c6AF2E14dc1327dc3cc6c7117D1CD72fffEcbA`: replace it with the 2.0 address for a 2.0 machine. CLI 0.0.9 has no default on any network, and an empty value makes SDK client commands exit 3 with `Missing required env var: EVENT_REGISTRY_ADDRESS`. Verify all six legacy addresses against the network table below; on agung, IdentityRegistry, IdentityStaking and MachineNFT are written empty too. They are still required by the SDK constructor.
-
-Run `peaqos whoami`. Verify Chain ID 9990 and the `Tokenomics 2.0:` block with deployment `agung-2026-08-28`.
+Run `peaqos whoami`. Continue only if it shows Network testnet, Chain ID 9990 and deployment `agung-dev`. If it shows `peaq-mainnet`, stop and set `PEAQOS_DEPLOYMENT_ID=agung-dev` in `.env`. The CLI ignores `TOKENOMICS_DEPLOYMENT_ID` and the `*_ADDRESS` variables.
 
 ### Step 3: Fund the wallet {#step-3-fund}
 
@@ -73,11 +69,9 @@ The gas station is not available on agung testnet. Fund via the web faucet:
 
 Block explorer: https://agung-testnet.subscan.io
 
-On **mainnet**, Gas Station funding uses `https://depinstation.peaq.xyz`. Preview the tier bond and ensure the paying wallet can cover the net PEAQ plus gas.
+### Step 4: Preview the activation, then stop {#step-4-activate}
 
-### Step 4: Activate the machine {#step-4-activate}
-
-Choose the permanent machine type, identity-anchor bytes and manufacturer with the user. The values below are examples. Write `did.json` using the [DID document schema](#did-document).
+The values below are examples. Write `did.json` using the [DID document schema](#did-document).
 
 ```bash
 peaqos activate \
@@ -85,52 +79,9 @@ peaqos activate \
   --credential-subject-hex 0xdeadbeef \
   --manufacturer 0x3333333333333333333333333333333333333333 \
   --tier entry --did-document ./did.json --skip-funding --dry-run
-# After reviewing the preview, run the same command without --dry-run.
-peaqos activate \
-  --machine-type Sensor \
-  --credential-subject-hex 0xdeadbeef \
-  --manufacturer 0x3333333333333333333333333333333333333333 \
-  --tier entry --did-document ./did.json --skip-funding --json
 ```
 
-One transaction mints the NFT, stores the DID document, bonds the tier and records the home chain. Capture `machine_id` as a decimal string. The NFT token ID is the machine ID; the DID is `did:peaq:<decimal machine id>`.
-
-```bash
-peaqos machine status <decimal-id> --json
-```
-
-Confirm activation before submitting an event. Preserve `peaqos.log`. On `PENDING` (exit 2), rerun the same command to reconcile the recorded hash, never submit a replacement.
-
-### Step 5: Submit first event {#step-5-event}
-
-```bash
-peaqos qualify event \
-  --machine-id <decimal-id> \
-  --type activity \
-  --value 0 \
-  --ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-```
-
-Use `activity` type with `--value 0` for a first heartbeat: lowest cognitive load, always valid.
-
-Output:
-```
-Event submitted.
-  Machine ID:   57896044618658097711785492504343953926634992332820282019728792003956564819975
-  Type:         activity
-  Value:        0
-  Trust:        self-reported
-  Tx:           0x...
-  Data Hash:    0x...
-```
-
-### Step 6: Verify with MCR {#step-6-verify}
-
-```bash
-peaqos qualify mcr did:peaq:<decimal-id>
-```
-
-With `TOKENOMICS_DEPLOYMENT_ID=peaq-mainnet`, reads go to `mcr.peaq.xyz`; `agung-2026-08-28` has no paired MCR, so `qualify mcr` and `show machine` exit 3 with `CONFIG_ERROR` (`The SDK rejected the selected MCR deployment`) there and `machine status` is the only check. Event submission and MCR availability depend on the selected deployment. Report service errors honestly; do not claim an event or rating succeeded without evidence. `show machine` also uses the MCR API. Use `peaqos machine status <decimal-id> --json` to confirm chain state independently.
+The demo ends here. Do not run the command without `--dry-run` on the testnet. Activating a real machine happens on mainnet, costs real PEAQ and starts in a new directory: see [Activation](#activation).
 
 ---
 
@@ -138,7 +89,7 @@ With `TOKENOMICS_DEPLOYMENT_ID=peaq-mainnet`, reads go to `mcr.peaq.xyz`; `agung
 
 ### W1: Existing wallet
 
-You already have an EOA with PEAQ (or ready to fund on testnet).
+You already have an EOA with PEAQ.
 
 1. Add `PEAQOS_PRIVATE_KEY=0x<your-key>` to `.env`
 2. Run `peaqos whoami` to confirm address and network
@@ -188,7 +139,7 @@ peaqos wallet use my-operator                # set as active in .env
 export OWS_PASSPHRASE="your-vault-passphrase"
 ```
 
-Commands using the wallet-aware client can sign through OWS. `qualify mcr` and `show` build an SDK client too, so they take `PEAQOS_OWS_WALLET` or `PEAQOS_PRIVATE_KEY` plus the legacy addresses; monetization writes require `PEAQOS_PRIVATE_KEY`. Follow the command-specific requirements.
+Commands using the wallet-aware client can sign through OWS. `qualify mcr` and `show` read over HTTP only and need no signer; monetization writes require `PEAQOS_PRIVATE_KEY`. Follow the command-specific requirements.
 
 **Useful wallet commands:**
 ```bash
@@ -228,7 +179,7 @@ peaqos activate \
   --tier entry --did-document ./did.json
 ```
 
-On agung, fund from the web faucet and add `--skip-funding`. This skips the balance check, 2FA and Gas Station funding. It does not waive the bond or gas.
+These commands spend real PEAQ on mainnet. Activation is not possible on the agung testnet with the current release. On `agung-dev` or `agung-qa`, run them with `--skip-funding --dry-run` only.
 
 ### Machine-owned, operator-controlled mode
 
@@ -302,7 +253,7 @@ This path needs `peaq-os-cli` 0.0.15 or newer with `peaq-os-sdk` 0.11.0 and the 
 peaqos activate --help | grep -q -- '--max-in'
 ```
 
-If absent, tell the user to upgrade and stop this path. Mainnet only; there is no testnet, and the keyless preview is the only rehearsal.
+If absent, tell the user to upgrade and stop this path. Mainnet only, with real money. If the user asked for testnet, stop here.
 
 ### Configure and prepare two wallets
 
@@ -434,7 +385,7 @@ peaqos qualify event \
 
 ## Queries and fleet management {#queries--fleet-management}
 
-With `TOKENOMICS_DEPLOYMENT_ID` set, `qualify mcr` and `show machine` use decimal machine DIDs at `https://mcr.peaq.xyz`, the host the SDK deployment record names in CLI 0.0.14 / SDK 0.10.0 and newer. MCR reads need it set: with it unset the CLI sends `did:peaq:0x<address>` DIDs to the host in `PEAQOS_MCR_API_URL`, and those address-DID reads are no longer served. `peaq-os-sdk` 0.7.0 to 0.9.0 (CLI 0.0.13 pins 0.9.x) name `https://mcr-20.peaq.xyz`, which serves the same Tokenomics 2.0 MCR API. `show operator machines` always uses an address DID. On CLI 0.0.9 both command groups still need a signer (`PEAQOS_PRIVATE_KEY` or `PEAQOS_OWS_WALLET`) and the six legacy addresses; CLI 0.0.10 reads MCR over HTTP only and needs neither.
+`qualify mcr` and `show machine` use decimal machine DIDs at the MCR host of the selected deployment: `https://mcr.peaq.xyz` on `peaq-mainnet`, which is also what an unset `PEAQOS_DEPLOYMENT_ID` selects. `agung-dev` and `agung-qa` have no MCR. `show operator machines` always uses an address DID. MCR reads go over HTTP only and need no signer.
 
 `show machine --json` in CLI 0.0.9 emits the machine ID as a JSON number. Use the `did` field or a big-integer-aware parser to avoid rounding.
 
@@ -465,7 +416,7 @@ Shows tabular output: peaqID, Machine ID, MCR score, Rating.
 
 ### Machine lifecycle, ownership and DID management
 
-New in 0.0.8. Everything after onboarding: lifecycle, subscription payments, ERC-721 ownership, DID updates, and relocation status. Requires `TOKENOMICS_DEPLOYMENT_ID`.
+New in 0.0.8. Everything after onboarding: lifecycle, subscription payments, ERC-721 ownership, DID updates, and relocation status. `PEAQOS_DEPLOYMENT_ID` selects the network; unset means `peaq-mainnet`.
 
 ```text
 peaqos machine status MACHINE_ID
@@ -537,7 +488,7 @@ peaqos show operator machines did:peaq:0x<operator> --json \
 
 ## Monetization
 
-Requires `TOKENOMICS_DEPLOYMENT_ID=peaq-mainnet`. Agung has no paired monetization MCR and returns exit 3, `CONFIG_ERROR`.
+Requires `PEAQOS_DEPLOYMENT_ID=peaq-mainnet`. Agung has no paired monetization MCR and returns exit 3, `CONFIG_ERROR`.
 
 ```bash
 peaqos monetize status <decimal-id> --json
@@ -571,11 +522,11 @@ These are different identifiers: the decimal ID from `activate` will not work in
 
 ### Step 1: Register the machine in the Market
 
-Requires an on-chain identity. **Tokenomics mode gate.** With `TOKENOMICS_DEPLOYMENT_ID` set, the CLI builds the SDK client in Tokenomics mode, and the SDK refuses every orchestration call that binds a machine identity (`scale machine onboard | list | status`, `scale agent pair`, `scale search`) with `TokenomicsIntegrationUnavailableError` ("orchestration identity binding"). The Market verifies identities against the Tokenomics 1.0 MCR, so Scale works today for **1.0 machines** (`did:peaq:0x<address>`) from a `.env` **without** `TOKENOMICS_DEPLOYMENT_ID`. A machine activated under Economics 2.0 cannot be registered in the Market yet; tell the user so instead of retrying.
+Requires an activated machine. Scale uses the same `PEAQOS_DEPLOYMENT_ID` as every other command; unset means `peaq-mainnet`.
 
 ```bash
 peaqos scale machine onboard \
-  --identity-ref did:peaq:0x<address> \
+  --identity-ref did:peaq:<decimal machine id> \
   --display-name "Solar Inverter #4821" \
   --owner-id <owner-id> \
   --machine-type edge-node \
@@ -810,37 +761,27 @@ The challenge expires after at most five minutes: every stage checks `now < expi
 | Parameter | Value |
 |-----------|-------|
 | `PEAQOS_NETWORK` | `testnet` |
-| `TOKENOMICS_DEPLOYMENT_ID` | `agung-2026-08-28` |
+| `PEAQOS_DEPLOYMENT_ID` | `agung-dev` or `agung-qa` (internal test sets) |
+| Activation | Not possible with the current release: previews only |
 | Chain ID | 9990 |
 | RPC URL | `https://peaq-agung.api.onfinality.io/public` |
-| MCR API | None paired with `agung-2026-08-28`: `qualify mcr` and `show` exit 3 with `CONFIG_ERROR` |
+| MCR API | None: `qualify mcr` and `show` exit 3 with `CONFIG_ERROR` |
 | Gas Station | Not available: use web faucet |
 | Block explorer | https://agung-testnet.subscan.io |
 | Faucet | https://docs.peaq.xyz/peaqchain/build/getting-started/get-test-tokens |
-| `IDENTITY_REGISTRY_ADDRESS` | `0x9E9463a65c7B74623b3b6Cdc39F71be7274e5971` |
-| `IDENTITY_STAKING_ADDRESS` | `0x55f336714aDb0749DbFE33b057a1702405564E3d` |
-| `EVENT_REGISTRY_ADDRESS` | `0x2DAD8905380993940e340C5cE6d313d5c2780040` |
-| `MACHINE_NFT_ADDRESS` | `0xB41C2A4f1c19b6B06beaAce0F5CD8439e77C4b1c` |
-| `DID_REGISTRY_ADDRESS` | `0x0000000000000000000000000000000000000800` |
-| `BATCH_PRECOMPILE_ADDRESS` | `0x0000000000000000000000000000000000000805` |
 
 ### mainnet
 
 | Parameter | Value |
 |-----------|-------|
 | `PEAQOS_NETWORK` | `mainnet` |
-| `TOKENOMICS_DEPLOYMENT_ID` | `peaq-mainnet` |
+| `PEAQOS_DEPLOYMENT_ID` | `peaq-mainnet` (also the default when unset) |
 | MCR API | `https://mcr.peaq.xyz` (used by CLI 0.0.14 / SDK 0.10.0 and newer) |
 | Chain ID | 3338 |
 | RPC URL | `https://peaq.api.onfinality.io/public` |
 | Gas Station | `https://depinstation.peaq.xyz` |
 | Transaction and block explorer | https://peaq.subscan.io |
-| `IDENTITY_REGISTRY_ADDRESS` | `0xb53Af985765031936311273599389b5B68aC9956` |
-| `IDENTITY_STAKING_ADDRESS` | `0x11c05A650704136786253e8685f56879A202b1C7` |
-| `EVENT_REGISTRY_ADDRESS` (2.0 machines) | `0xA1e7F1d7B24dAb55Dc92491e6d9B89F6E925Ad1e` |
-| `EVENT_REGISTRY_ADDRESS` (1.0 machines) | `0x43c6AF2E14dc1327dc3cc6c7117D1CD72fffEcbA` |
-| `MACHINE_NFT_ADDRESS` | `0x2943F80e9DdB11B9Dd275499C661Df78F5F691F9` |
-| `DID_REGISTRY_ADDRESS` | `0x0000000000000000000000000000000000000800` |
-| `BATCH_PRECOMPILE_ADDRESS` | `0x0000000000000000000000000000000000000805` |
+
+The CLI takes every contract address from the SDK's deployment record. `peaqos whoami` prints them.
 
 Machine Explorer: `https://machines.peaq.xyz/machine/<decimal machine id>` for 2.0, or `https://machines.peaq.xyz/machine/0x<address>` for 1.0. Allow indexing time. Use Subscan for transactions and blocks.

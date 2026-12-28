@@ -2,7 +2,7 @@
 
 A framework-agnostic agent skill that onboards machine operators to [peaqOS](https://peaq.xyz) using Economics 2.0. It guides you through the full setup using the `peaqos` CLI: giving your machine a permanent on-chain identity (peaqID), an ownership NFT, and a Machine Credit Rating (MCR) built from verified event history.
 
-Works on both **agung testnet** (free, no real money) and **mainnet**. Ships with adapters for Claude Code, Cursor, and Windsurf out of the box: porting to other agent frameworks requires only a thin adapter file.
+Onboards machines on **mainnet**. On the **agung testnet** it covers setup and an activation preview; activation is not possible there with the current release. Ships with adapters for Claude Code, Cursor, and Windsurf out of the box: porting to other agent frameworks requires only a thin adapter file.
 
 ---
 
@@ -10,7 +10,7 @@ Works on both **agung testnet** (free, no real money) and **mainnet**. Ships wit
 
 Invoke `/peaqos` in Claude Code and the skill will:
 
-- **Demo mode**: walk you through a full testnet onboarding in ~15 minutes, step by step, with explanations at every stage
+- **Demo mode**: set up a wallet on the testnet and preview an activation, step by step, without real money
 - **Real onboarding**: ask five questions about your machine and deployment, recommend the right architecture (self-owned or machine-owned, operator-controlled), then activate in one transaction and verify with machine status
 - **Solana onboarding**: home a machine on Solana mainnet in seven stages from one command (register the owner on peaq once, pay the bond on Solana in PEAQ or USDC, mint the machine, link it back to peaq through peaq's Trust Validator node), resume a stopped run from `peaqos.log`, and list every transaction with `peaqos machine history`. Requires `peaq-os-cli` 0.0.15 or newer with `peaq-os-sdk` 0.11.0 (`[solana,ows]` extras); older releases implement the removed reservation flow.
 - **Fleet management**: manage lifecycle, subscriptions, ownership and DID; check MCR and submit events
@@ -26,10 +26,10 @@ Adapts its language to your background: concise and direct for developers, plain
 ## Requirements
 
 - **Python ≥ 3.10**
-- **`peaq-os-cli` 0.0.10 or newer** installed (0.0.9 is blocked on `peaq-mainnet` since 2026-09-15; 0.0.15 or newer for Solana onboarding; see below)
+- **`peaq-os-cli` 0.1.5 or newer** installed (see below)
 - A wallet private key (the skill can generate one for you if needed): not needed for the offline Stream crypto commands (`stream publish`/`grant`/`consume` in local mode)
 - For mainnet: PEAQ for gas and the oracle-priced tier bond; preview the cost first
-- For testnet: nothing, the skill walks you through the agung faucet
+- For the testnet preview: nothing, the skill walks you through the agung faucet
 
 ---
 
@@ -72,7 +72,7 @@ Load `AGENT-PROMPT.md` as the agent's system prompt or instructions. Make the `k
 
 ## Quick command reference
 
-These are the underlying commands. In activation rows, `...` means the required flags: `--machine-type`, `--credential-subject-hex`, `--manufacturer`, `--tier` and `--did-document`. See `GUIDE.md#activation` for a complete example. For activation, `machine` and `monetize`, set `TOKENOMICS_DEPLOYMENT_ID` and verify the six legacy addresses after init (on mainnet CLI 0.0.13 or newer writes the 2.0 `EVENT_REGISTRY_ADDRESS`; 0.0.10 to 0.0.12 prefill the 1.0 one, and no version has an agung default). For the `scale` rows, leave `TOKENOMICS_DEPLOYMENT_ID` unset and use a Tokenomics 1.0 machine: the SDK refuses Market identity binding in Tokenomics mode.
+These are the underlying commands. In activation rows, `...` means the required flags: `--machine-type`, `--credential-subject-hex`, `--manufacturer`, `--tier` and `--did-document`. See `GUIDE.md#activation` for a complete example. `PEAQOS_DEPLOYMENT_ID` selects the network for every command: `peaq-mainnet`, or `agung-dev` / `agung-qa` on testnet. Unset means `peaq-mainnet`; the CLI ignores `TOKENOMICS_DEPLOYMENT_ID` and the contract address variables.
 
 | Goal | Command |
 |------|---------|
@@ -81,8 +81,8 @@ These are the underlying commands. In activation rows, `...` means the required 
 | Create an OWS wallet | `peaqos wallet create <name>` |
 | Set OWS wallet as active | `peaqos wallet use <name>` |
 | List OWS wallets | `peaqos wallet list` |
-| Onboard a machine (testnet) | `peaqos activate ... --skip-funding` |
-| Onboard a machine (mainnet) | `peaqos activate ...` |
+| Preview an activation (testnet) | `peaqos activate ... --skip-funding --dry-run` |
+| Onboard a machine (mainnet, real PEAQ) | `peaqos activate ...` |
 | Machine-owned, operator-controlled | `peaqos activate ... --for 0x<addr> --machine-key ./machine.key` |
 | Submit an activity event | `peaqos qualify event --machine-id <n> --type activity --value 0 --ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)"` |
 | Submit a revenue event | `peaqos qualify event --machine-id <n> --type revenue --value <cents> --ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)"` |
@@ -91,7 +91,7 @@ These are the underlying commands. In activation rows, `...` means the required 
 | Machine state | `peaqos machine status <decimal-id> --json` |
 | Monetization | `peaqos monetize status <decimal-id> --json` |
 | List fleet | `peaqos show operator machines did:peaq:0x<operator>` |
-| Register a machine in the Market | `peaqos scale machine onboard --identity-ref did:peaq:0x<addr> --display-name "<name>" --owner-id <owner> --machine-type <type> --runtime-profile <profile> --identity-key-file ./controller.key` |
+| Register a machine in the Market | `peaqos scale machine onboard --identity-ref did:peaq:<decimal-id> --display-name "<name>" --owner-id <owner> --machine-type <type> --runtime-profile <profile> --identity-key-file ./controller.key` |
 | Pair an AI agent to a machine | `peaqos scale agent pair --machine-id mach_<id> --agent-address 0x<addr> --agent-provider <name> --agent-role machine-market-buyer` |
 | Search the Market | `peaqos scale search --machine-id mach_<id> --service-type <type> --pairing-token-file ./pairing.token` |
 | Place an order | `peaqos scale order <service-id> --machine-id mach_<id> --agent-pairing-id <pairing-id> --pairing-token-file ./pairing.token --search-id <search-id> --quote-id <quote-id>` |
@@ -143,10 +143,12 @@ peaqos-skill/
 | | agung testnet | mainnet |
 |-|---------------|---------|
 | Chain ID | 9990 | 3338 |
+| `PEAQOS_DEPLOYMENT_ID` | `agung-dev` or `agung-qa` | `peaq-mainnet` (default) |
+| Activation | Preview only | Yes, costs real PEAQ |
 | Faucet | [get-test-tokens](https://docs.peaq.xyz/peaqchain/build/getting-started/get-test-tokens) | n/a |
-| Gas station | Not available: use faucet + `--skip-funding` | `https://depinstation.peaq.xyz` |
+| Gas station | Not available: use the faucet | `https://depinstation.peaq.xyz` |
 | Explorer | [agung-testnet.subscan.io](https://agung-testnet.subscan.io) | [peaq.subscan.io](https://peaq.subscan.io) |
-| Contract addresses | See `examples/.env.example` | Verify all six legacy addresses in `GUIDE.md`; check the EventRegistry is the 2.0 one for a 2.0 machine |
+| Contract addresses | From the SDK's deployment record, shown by `peaqos whoami` | Same |
 
 ---
 
@@ -163,7 +165,7 @@ peaqos-skill/
 See `knowledge/troubleshooting.md` for a full symptom → cause → fix reference. Common issues:
 
 - **`peaqos` not found** → activate your venv: `source .peaqos-env/bin/activate`
-- **Balance insufficient on testnet** → use the agung faucet, then re-run with `--skip-funding`
+- **Balance insufficient on testnet** → use the agung faucet, then re-run the preview with `--skip-funding --dry-run`
 - **MCR shows `Provisioned` after activation**: allow indexing time and inspect event receipts. Use `machine status` to confirm activation independently.
 - **`PENDING`, exit 2**: retain `peaqos.log` and rerun the same command to reconcile. Never submit a replacement.
 

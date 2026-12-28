@@ -41,7 +41,7 @@ Ask these verbatim. Don't paraphrase: the wording maps directly to the matrix ro
 
 **Q5: Admin wallet situation**
 > What's your situation with an admin wallet?
-- A: I have one (existing EOA with PEAQ balance or ready to fund on testnet)
+- A: I have one (existing EOA with PEAQ balance)
 - B: I need to generate one (I'll create a fresh keypair now)
 - C: I want KMS / hardware wallet / multisig (Fireblocks, AWS KMS, Safe, Ledger)
 
@@ -110,7 +110,7 @@ Simpler operationally than running two architectures.
 → Only an Infineon OPTIGA Trust M Express secure element (CA306 chain) on a peaq-homed machine qualifies. The chip signs on the device and the current DID controller signs the controller message, so in B the operator signs that step. The architecture choice does not change; chip preflight runs later in Phase 12 and does not change the trust level in the matrix.
 
 **Q5 = C (KMS/hardware)**:
-→ Acknowledge the instinct. v1 of this skill supports hot keys on testnet and mainnet only.
+→ Acknowledge the instinct. v1 of this skill supports hot keys only.
 Provide the `GUIDE.md#admin-wallet-options` reference and offer a throwaway hot key for now with a rotation reminder.
 
 ---
