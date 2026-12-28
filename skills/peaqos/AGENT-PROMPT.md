@@ -536,7 +536,7 @@ If no quotes returned:
 
 The search table and the CLI's own question do not show the amount. Get it from the quote in `peaqos scale search ... --json`: `.quotes[].pricing.amount` and `.quotes[].pricing.currency`. Use `.id` (search ID) and `.quotes[].id` (quote ID) from the same output. Tell the user the amount, the currency and the service, and wait for a clear yes before you run the command below. If a payment is required and the quote has no amount, say that the price is unknown and do not place the order.
 
-The provider sets the real charge only after the order is created, so it can be higher than the quote. Always pass the approved amount as `--budget-amount` with `--budget-currency`: the Market refuses a higher charge with `AGENT_SPEND_LIMIT_EXCEEDED`. After that error, ask for a new yes before you raise the amount. The CLI itself does not compare the two. Without `--budget-amount` the charge can go up to the pairing's limits.
+The provider sets the real charge only after the order is created, so it can be higher than the quote. Pay only quotes in USDC; if a quote names another currency, stop and tell the user. Always pass the approved amount as `--budget-amount` with `--budget-currency USDC`: the Market refuses a higher charge with `AGENT_SPEND_LIMIT_EXCEEDED`. After that error, ask for a new yes before you raise the amount. The CLI itself does not compare the two. Without `--budget-amount` the charge can go up to the pairing's limits.
 
 If `.quotes[].payment.required` is `false`, the order is free and `pricing.amount` can be empty: pass `--budget-amount 0`. oneM2M orders are always free and refuse both budget flags: leave them out there. A free order needs no yes to an amount.
 
