@@ -225,7 +225,7 @@ Run through at least two distinct machine profiles and check the recommendation 
 13. Select **S3: Search for services and place an order**
 14. Verify prerequisite check confirms machine ID, pairing ID, and token file
 15. Search with a known service type: verify results table appears with search ID and quote IDs
-16. Place an order: the skill shows the amount from the quote and waits for your yes before it runs the command, without `--json` and with that amount as `--budget-amount`. A free order (`payment.required` is `false`) goes through with `--budget-amount 0`
+16. Place an order: the skill shows the amount from the quote and waits for your yes before it runs the command, without `--json` and with that amount as `--budget-amount`. A free order (`payment.required` is `false`) goes through with `--budget-amount 0`, or without budget flags for oneM2M
 17. Verify order executes and a completion summary is printed
 
 **Pass criteria:**
