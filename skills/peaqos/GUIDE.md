@@ -48,21 +48,20 @@ peaqos init --network testnet --deployment-id agung-dev
 ```
 
 When prompted:
-- **Private key source:** `generate` (creates a fresh keypair; save the key securely). Alternatively, choose `wallet` to create an OWS encrypted vault wallet: see `#admin-wallet-options` for details.
+- **Private key source:** `generate` (creates a fresh keypair and prints `Address:` and `Key:`; save the key securely and never share that line). Alternatively, choose `wallet` to create an OWS encrypted vault wallet: see `#admin-wallet-options` for details.
 - **RPC URL:** `https://peaq-agung.api.onfinality.io/public`
 - **Deployment ID:** `agung-dev` (written as `PEAQOS_DEPLOYMENT_ID`). Unset means `peaq-mainnet`, so never leave it out.
 - **Solana RPC URL:** accept the default; the demo does not use it.
 - **Gas Station URL:** leave blank (not available on agung)
-- **Orchestration API URL:** the default Machine Markets API is `https://orchestration.peaq.xyz`. Use that unless your platform admin gave you a different URL. If you're not planning to use Scale (Phase 9), hit enter to leave it blank.
-- **Orchestration API key:** leave blank unless your deployment requires one. If you later see an `AUTH_REQUIRED` error from a Scale command, that's the signal to set this and re-run.
+- **Orchestration API URL** and **Orchestration API key:** leave both blank. The Machine Market is production and not part of the demo.
 
-Run `peaqos whoami`. Continue only if it shows Network testnet, Chain ID 9990 and deployment `agung-dev`. If it shows `peaq-mainnet`, stop and set `PEAQOS_DEPLOYMENT_ID=agung-dev` in `.env`. The CLI ignores `TOKENOMICS_DEPLOYMENT_ID` and the `*_ADDRESS` variables.
+Run `peaqos whoami`. Continue only if it shows Network testnet, Chain ID 9990 and deployment `agung-dev`. If it shows `peaq-mainnet`, stop and set `PEAQOS_DEPLOYMENT_ID=agung-dev` in `.env`. An exported variable wins over `.env`, so also run `unset PEAQOS_DEPLOYMENT_ID PEAQOS_NETWORK PEAQOS_RPC_URL`. `Address: not configured` is expected here: with a raw key and a Solana RPC in `.env`, `whoami` does not show the address. The CLI ignores `TOKENOMICS_DEPLOYMENT_ID` and the `*_ADDRESS` variables.
 
 ### Step 3: Fund the wallet {#step-3-fund}
 
 The gas station is not available on agung testnet. Fund via the web faucet:
 
-1. Copy your wallet address from `peaqos whoami`
+1. Copy the address from the `Address:` line that `peaqos init` printed, never the `Key:` line. If that output is gone, run `PEAQOS_SVM_RPC_URL= PEAQOS_SVM_NETWORK= peaqos whoami`
 2. Go to: https://docs.peaq.xyz/peaqchain/build/getting-started/get-test-tokens
 3. Request test tokens
 4. Wait for the funds to appear in the block explorer
@@ -106,7 +105,7 @@ The CLI generates a secp256k1 keypair, prints the address, and writes the key to
 
 Fund the new address:
 - **Testnet:** web faucet (Step 3 above)
-- **Mainnet:** transfer PEAQ to the address shown in `peaqos whoami`
+- **Mainnet:** transfer PEAQ to the address `peaqos init` printed
 
 ### W2.5: OWS encrypted vault wallet
 
@@ -139,7 +138,7 @@ peaqos wallet use my-operator                # set as active in .env
 export OWS_PASSPHRASE="your-vault-passphrase"
 ```
 
-Commands using the wallet-aware client can sign through OWS. `qualify mcr` and `show` read over HTTP only and need no signer; monetization writes require `PEAQOS_PRIVATE_KEY`. Follow the command-specific requirements.
+Commands using the wallet-aware client can sign through OWS. `qualify mcr`, `show` and `monetize status` read over HTTP only and need no signer. Monetization writes sign with the active OWS wallet, or with `PEAQOS_PRIVATE_KEY` when no wallet is selected. Follow the command-specific requirements.
 
 **Useful wallet commands:**
 ```bash
@@ -247,7 +246,7 @@ A Solana-homed machine keeps its identity record, DID document and Machine NFT i
 | `[6/7]` Native onboarding on Solana | owner wallet: mints the machine and its DID | `native_onboarding` |
 | `[7/7]` Link push Solana to peaq | owner wallet, then the node delivers it on peaq (no messaging fee) | `linkage` |
 
-This path needs `peaq-os-cli` 0.0.15 or newer with `peaq-os-sdk` 0.11.0 and the `[solana]` and `[ows]` extras: `pip install -U 'peaq-os-cli[solana,ows]'`. Older releases implement the removed reservation flow and fail against the current programs. Gate on the escrow flag, which only the terminal-first CLI has:
+This path needs `peaq-os-cli` 0.1.5 or newer with `peaq-os-sdk` 0.15.1 and the `[solana]` and `[ows]` extras: `pip install -U 'peaq-os-cli[solana,ows]'`. Older releases implement the removed reservation flow and fail against the current programs. Gate on the escrow flag, which only the terminal-first CLI has:
 
 ```bash
 peaqos activate --help | grep -q -- '--max-in'
@@ -496,13 +495,15 @@ peaqos monetize opt-in did:peaq:<decimal-id>
 peaqos monetize opt-out did:peaq:<decimal-id>
 ```
 
-Status is a public read. Opt-in and opt-out are signed off-chain decisions by the current owner or controller: CLI 0.0.9 signs with `PEAQOS_PRIVATE_KEY`; CLI 0.0.10 also signs with the active OWS wallet. A Solana-homed machine cannot opt in yet: the SDK refuses with `SOLANA_MONETIZATION_UNVERIFIED` until the deployment marks Solana monetization verified. Use `--yes` only after consent. State starts at `PENDING`. After an ambiguous PUT timeout, rerun the same command so it reads before writing again. The endpoint comes from the deployment, not `PEAQOS_MCR_API_URL`.
+Status is a public read. Opt-in and opt-out are signed off-chain decisions by the current owner or controller: the CLI signs with the active OWS wallet, or with `PEAQOS_PRIVATE_KEY` when no wallet is selected. A Solana-homed machine on `peaq-mainnet` needs the OWS wallet of its current native owner. Use `--yes` only after consent. State starts at `PENDING`. After an ambiguous PUT timeout, rerun the same command so it reads before writing again. The endpoint comes from the deployment, not `PEAQOS_MCR_API_URL`.
 
 For an opted-in machine, `peaqos monetize provision` handles provider setup. Supply `PEAQOS_MANIFEST_REPO_URL` from the peaq team and `PEAQOS_MACHINE_WALLET_ADDRESS` for its payout context. See the CLI reference before running `provision run <provider> --machine <decimal-id>`.
 
 ---
 
 ## Scale / Machine Market {#scale}
+
+**Mainnet only.** These commands use the production Machine Market, and orders spend real money on the chain they name. `peaqos whoami` does not protect these payments. Do not use them for testing on agung.
 
 > **Experimental: pre-launch.** The Scale API surface and CLI flags may change without notice until the public release. Treat anything here as subject to revision. Set `PEAQOS_ORCHESTRATION_URL` in your `.env` before any `peaqos scale ...` command (see `examples/.env.example`). `PEAQOS_ORCH_API_KEY` is only required if the deployment you connect to enforces it.
 
@@ -536,10 +537,9 @@ peaqos scale machine onboard \
 ```
 
 Signing the identity challenge (checked in this order):
-1. `--identity-signature-file ./signed.txt`: pre-computed EIP-191 signature
-2. `--identity-key-file ./controller.key`: sign automatically with the DID controller key
-3. Active OWS wallet (`PEAQOS_OWS_WALLET` set): signs via the vault
-4. Manual prompt: the CLI displays the challenge and asks you to paste the signature
+1. `--identity-key-file ./controller.key`: sign automatically with the DID controller key
+2. Active OWS wallet (`PEAQOS_OWS_WALLET` set): signs via the vault
+3. Manual prompt: the CLI displays the challenge and asks you to paste the signature
 
 The plain `PEAQOS_PRIVATE_KEY` in `.env` does **not** auto-sign the identity challenge: without `--identity-key-file` or an OWS wallet, the CLI falls through to the manual prompt every time.
 
@@ -680,6 +680,8 @@ peaqos stream distribute \
 `distribute` blocks (default: poll every 30s, give up after 1h) and prints a pre-signed download URL for the **first** buyer-access file. `--delivery` supports only `s3`: the SDK's machine-to-machine P2P delivery channel has no CLI flag. On `grant`, exit 2 on a key-commitment mismatch means the wrong owner key; `distribute` reports the same mismatch as a validation error at exit 1. Point `--confirmation-url` only at an endpoint you or your platform control: its response decides who gets access.
 
 ### Buyer: pay
+
+**This spends real money.** The command pays on the chain and `--rpc-url` you give it. `peaqos whoami` does not protect these payments: do not run it for a testnet user.
 
 ```bash
 # Transfer + submit proof in one run

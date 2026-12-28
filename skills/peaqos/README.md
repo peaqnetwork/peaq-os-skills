@@ -12,7 +12,7 @@ Invoke `/peaqos` in Claude Code and the skill will:
 
 - **Demo mode**: set up a wallet on the testnet and preview an activation, step by step, without real money
 - **Real onboarding**: ask five questions about your machine and deployment, recommend the right architecture (self-owned or machine-owned, operator-controlled), then activate in one transaction and verify with machine status
-- **Solana onboarding**: home a machine on Solana mainnet in seven stages from one command (register the owner on peaq once, pay the bond on Solana in PEAQ or USDC, mint the machine, link it back to peaq through peaq's Trust Validator node), resume a stopped run from `peaqos.log`, and list every transaction with `peaqos machine history`. Requires `peaq-os-cli` 0.0.15 or newer with `peaq-os-sdk` 0.11.0 (`[solana,ows]` extras); older releases implement the removed reservation flow.
+- **Solana onboarding**: home a machine on Solana mainnet in seven stages from one command (register the owner on peaq once, pay the bond on Solana in PEAQ or USDC, mint the machine, link it back to peaq through peaq's Trust Validator node), resume a stopped run from `peaqos.log`, and list every transaction with `peaqos machine history`. Requires `peaq-os-cli` 0.1.5 or newer with the `[solana,ows]` extras.
 - **Fleet management**: manage lifecycle, subscriptions, ownership and DID; check MCR and submit events
 - **Scale / Machine Market**: register a machine in the Market, pair an AI agent, search for services, place and manage orders (confirm or dispute delivery), including x402 pay-per-request services
 - **Verify** (experimental): read a machine's KYB and chip status with `peaqos verify status`, and build local chip preflight evidence for peaq's onboarding service with `peaqos verify chip` (Infineon OPTIGA Trust M Express, peaq-homed machines). Needs a CLI where `peaqos verify --help` works and `PEAQOS_VERIFY_API_URL=https://mcr.peaq.xyz`
@@ -72,7 +72,7 @@ Load `AGENT-PROMPT.md` as the agent's system prompt or instructions. Make the `k
 
 ## Quick command reference
 
-These are the underlying commands. In activation rows, `...` means the required flags: `--machine-type`, `--credential-subject-hex`, `--manufacturer`, `--tier` and `--did-document`. See `GUIDE.md#activation` for a complete example. `PEAQOS_DEPLOYMENT_ID` selects the network for every command: `peaq-mainnet`, or `agung-dev` / `agung-qa` on testnet. Unset means `peaq-mainnet`; the CLI ignores `TOKENOMICS_DEPLOYMENT_ID` and the contract address variables.
+These are the underlying commands. In activation rows, `...` means the required flags: `--machine-type`, `--credential-subject-hex`, `--manufacturer`, `--tier` and `--did-document`. See `GUIDE.md#activation` for a complete example. `PEAQOS_DEPLOYMENT_ID` selects the network for every command except the payments of `scale order` and `stream pay`, which spend real money on the chain they name: `peaq-mainnet`, or `agung-dev` / `agung-qa` on testnet. Unset means `peaq-mainnet`; the CLI ignores `TOKENOMICS_DEPLOYMENT_ID` and the contract address variables.
 
 | Goal | Command |
 |------|---------|

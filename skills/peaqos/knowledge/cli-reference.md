@@ -41,7 +41,7 @@ peaqos init --network testnet --deployment-id agung-dev  # testnet, previews onl
 
 ## `peaqos whoami`
 
-Read-only command that prints the signing address, network, chain ID, RPC URL, and a `Deployment:` block with the deployment ID, its chain ID and the contract addresses from the SDK's record. Check it after `init`: the network and the deployment must both be the ones you want.
+Read-only command that prints the signing address, network, chain ID, RPC URL, and a `Deployment:` block with the deployment ID, its chain ID and the contract addresses from the SDK's record. Check it after `init`: the network and the deployment must both be the ones you want. An exported variable wins over `.env`. With a raw key and a Solana RPC in `.env` it prints `Address: not configured`; `PEAQOS_SVM_RPC_URL= PEAQOS_SVM_NETWORK= peaqos whoami` shows the address. It says nothing about the chain that `stream pay` or a `scale order` pays on.
 
 ```bash
 peaqos whoami
@@ -157,11 +157,11 @@ Two codes come with the CORE-777 contract change of 2026-09-15 (SDK fixes in `pe
 
 A submitted transaction whose receipt does not arrive is reported as `PENDING` at exit `2` with its hash, not as a failure. It may still mine. Every submitted hash is appended to `./peaqos.log` (mode `0600`) **before** the receipt wait. Re-running the same command reconciles the recorded hash instead of resubmitting; a hash with no receipt blocks resubmission regardless of age. Never submit a second activation for the same machine, and never delete `peaqos.log` while a transaction is outstanding.
 
-### Solana activation (`--chain solana`, CLI 0.0.15 or newer)
+### Solana activation (`--chain solana`)
 
-Gate with `peaqos activate --help | grep -q -- '--max-in'`. If absent, the CLI predates 0.0.15 and implements the removed reservation flow: tell the user to run `pip install -U 'peaq-os-cli[solana,ows]'` (pulls `peaq-os-sdk` 0.11.0) and stop the Solana path.
+Gate with `peaqos activate --help | grep -q -- '--max-in'`. If absent, the CLI predates 0.0.15 and implements the removed reservation flow: tell the user to run `pip install -U 'peaq-os-cli[solana,ows]'` (pulls `peaq-os-sdk` 0.15.1) and stop the Solana path.
 
-Terminal-first, seven stages: `[1/7]` operator registration on peaq (`registration`, operator wallet, once per owner wallet), `[2/7]` activation request (`request`), `[3/7]` the Trust Validator node's credit (a wait), `[4/7]` settlement (`finalise`, the point of no return), `[5/7]` bond on peaq (a wait), `[6/7]` native onboarding (`native_onboarding`), `[7/7]` link push (`linkage`, delivered on peaq by the node). Every Solana write is the owner wallet's. Without `--phase` one command runs every stage the onboarding still needs and waits out the three external legs. `--phase cancel_request` ends a `Pending` or `Committed` request and returns the escrow. Configuration: `TOKENOMICS_DEPLOYMENT_ID=peaq-mainnet`, `PEAQOS_SVM_NETWORK=mainnet-beta`, peaq `PEAQOS_RPC_URL` and a separate `PEAQOS_SVM_RPC_URL`, all in `.env`.
+Terminal-first, seven stages: `[1/7]` operator registration on peaq (`registration`, operator wallet, once per owner wallet), `[2/7]` activation request (`request`), `[3/7]` the Trust Validator node's credit (a wait), `[4/7]` settlement (`finalise`, the point of no return), `[5/7]` bond on peaq (a wait), `[6/7]` native onboarding (`native_onboarding`), `[7/7]` link push (`linkage`, delivered on peaq by the node). Every Solana write is the owner wallet's. Without `--phase` one command runs every stage the onboarding still needs and waits out the three external legs. `--phase cancel_request` ends a `Pending` or `Committed` request and returns the escrow. Configuration: `PEAQOS_DEPLOYMENT_ID=peaq-mainnet`, `PEAQOS_SVM_NETWORK=mainnet-beta`, peaq `PEAQOS_RPC_URL` and a separate `PEAQOS_SVM_RPC_URL`, all in `.env`.
 
 | Solana option | Meaning |
 | --- | --- |
@@ -197,7 +197,7 @@ With SVM configuration, `whoami` displays the requested cluster and available me
 
 ## `peaqos machine`
 
-New in 0.0.8. Everything after onboarding: lifecycle, subscription payments, ERC-721 ownership, DID updates, and relocation status. `PEAQOS_DEPLOYMENT_ID` selects the network; unset means `peaq-mainnet`. Subscription activation and renewal revert on the agung testnet: preview only.
+New in 0.0.8. Everything after onboarding: lifecycle, subscription payments, ERC-721 ownership, DID updates, and relocation status. `PEAQOS_DEPLOYMENT_ID` selects the network; unset means `peaq-mainnet`. Never run `subscription activate` or `subscription renew` on the agung testnet: they revert there and have no `--dry-run`.
 
 ```text
 peaqos machine status MACHINE_ID
@@ -516,6 +516,8 @@ peaqos stream distribute \
 
 ### `peaqos stream pay`
 
+**Spends real money.** It pays on `--chain` through `--rpc-url` and asks for no confirmation. `peaqos whoami` does not protect these payments: never run it for a testnet user.
+
 Buyer: transfer tokens on-chain to the seller: native or ERC-20/SPL on `peaq`, `base`, or `solana`: and optionally submit the tx hash as proof in the same run. Without `--confirmation-url`, only the transfer runs and the CLI prints the matching `payproof` command. The tx hash always prints before the proof step, so it survives a failed proof.
 
 ```bash
@@ -555,6 +557,8 @@ peaqos stream payproof \
 
 ## `peaqos scale`
 
+**Mainnet only.** The commands use the production Machine Market, and orders spend real money on the chain they name. `peaqos whoami` does not protect these payments: never run them for a testnet user.
+
 Machine Market orchestration commands. All `scale` subcommands require `PEAQOS_ORCHESTRATION_URL`. `PEAQOS_ORCH_API_KEY` is optional: only needed if the deployment requires platform API key auth.
 
 > **SDK note:** If using the Python SDK directly (`PeaqosClient`), the equivalent env var is `PEAQOS_API_KEY` (not `PEAQOS_ORCH_API_KEY`). Both hold the same platform API key value: the names differ between the CLI and the SDK.
@@ -591,16 +595,14 @@ peaqos scale machine onboard \
 | `--skill-keys` | No | Skill keys the machine supports |
 | `--labels` | No | `key=value` pairs, comma-separated |
 | `--identity-key-file` | No | DID controller private key for signing |
-| `--identity-signature-file` | No | Pre-signed EIP-191 signature file (mutually exclusive with `--identity-key-file`) |
 | `--skip-activate` | No | Register in draft status without activating |
 | `--yes` / `-y` | No | Skip confirmation prompt |
 | `--json` | No | Machine-readable output (requires non-interactive signing) |
 
 **Signing modes (checked in order):**
-1. `--identity-signature-file`: pre-signed signature from file
-2. `--identity-key-file`: sign with provided private key
-3. OWS wallet active: sign via active OWS wallet automatically
-4. Manual fallback: CLI prompts to paste EIP-191 signature
+1. `--identity-key-file`: sign with provided private key
+2. OWS wallet active: sign via active OWS wallet automatically
+3. Manual fallback: CLI prompts to paste EIP-191 signature
 
 **Exit codes:** 0 success · 1 validation error · 2 API/proof error · 3 config error (missing `PEAQOS_ORCHESTRATION_URL`)
 
@@ -643,7 +645,7 @@ peaqos scale agent pair \
   --daily-limit 100.00 \
   --currency USD \
   --allowed-skills oracle.price-feed \
-  --agent-signature-file ./agent.sig
+  --agent-key-file ./agent.key
 ```
 
 **Flags:**
@@ -655,7 +657,8 @@ peaqos scale agent pair \
 | `--agent-provider` | Yes | Provider identifier (e.g. `teneo`) |
 | `--agent-role` | Yes | e.g. `machine-market-buyer` |
 | `--agent-did` | No | Agent DID |
-| `--agent-signature-file` | No | Pre-signed challenge signature (required for `--json` mode) |
+| `--agent-key-file` | No | Agent's private key file. `--json` needs this or `--agent-wallet` |
+| `--agent-wallet` | No | OWS wallet whose Solana account is the agent (mutually exclusive with `--agent-key-file`) |
 | `--description` | No | Human-readable pairing description |
 | `--per-tx-limit` | No | Max spend per transaction |
 | `--daily-limit` | No | Max daily spend |
@@ -814,7 +817,7 @@ peaqos monetize opt-out KEY [same options] [--yes] [--json]
 
 `KEY` is a canonical decimal machine ID or `did:peaq:<decimal machine id>`. Address DIDs (`did:peaq:0x…`), leading zeros, signs, hex, and exponents are rejected locally: there is no translation from a 1.0 address DID to a 2.0 machine ID.
 
-`PEAQOS_DEPLOYMENT_ID` selects the deployment; unset means `peaq-mainnet`. The SDK resolves the MCR URL, chain ID, `MachineRegistry`, and API version from that deployment and the server's live compatibility signal (`GET /.well-known/peaq-monetization`). `PEAQOS_MCR_API_URL`, `IDENTITY_REGISTRY_ADDRESS`, and `PEAQOS_RPC_URL` are not read; an explicit `--api-url` exits `3`. `status` needs no signer; writes sign with `PEAQOS_PRIVATE_KEY` or, on CLI 0.0.10, the active OWS wallet, and the signing address must be the machine's current **owner or DID controller** (a key without current owner/controller authority is not authorized).
+`PEAQOS_DEPLOYMENT_ID` selects the deployment; unset means `peaq-mainnet`. The SDK resolves the MCR URL, chain ID, `MachineRegistry`, and API version from that deployment and the server's live compatibility signal (`GET /.well-known/peaq-monetization`). `PEAQOS_MCR_API_URL`, `IDENTITY_REGISTRY_ADDRESS`, and `PEAQOS_RPC_URL` are not read; an explicit `--api-url` exits `3`. `status` needs no signer; writes sign with the active OWS wallet, or with `PEAQOS_PRIVATE_KEY` when no wallet is selected, and the signing address must be the machine's current **owner or DID controller** (a key without current owner/controller authority is not authorized).
 
 Before a write the CLI reads the current state; an already-satisfied state returns without a prompt, signature, or PUT. Only `503 MACHINE_UNAVAILABLE` is retried. A timeout during a PUT is ambiguous (the MCR may have applied it): rerun the same command, which reads first and sends no second PUT if the state is already there.
 
@@ -933,14 +936,14 @@ All commands read from `.env` in the working directory (loaded automatically) or
 
 | Variable | Required | Purpose |
 |----------|----------|---------|
-| `PEAQOS_PRIVATE_KEY` | Writes and qualify/show reads without OWS | Signer private key (0x-prefixed hex); monetize writes also require this key |
+| `PEAQOS_PRIVATE_KEY` | Writes without an OWS wallet | Signer private key (0x-prefixed hex). Not needed for `qualify mcr`, `show` or `monetize status` |
 | `PEAQOS_OWS_WALLET` | Yes (write commands, if not using raw key) | OWS wallet name: alternative to `PEAQOS_PRIVATE_KEY` |
 | `OWS_PASSPHRASE` | No | Vault passphrase for OWS wallets; prompted interactively if absent |
 | `PEAQOS_NETWORK` | Init defaults, Gas Station chain | `mainnet` or `testnet`. Does not select the contracts |
 | `PEAQOS_RPC_URL` | Yes for chain commands | peaq RPC endpoint |
 | `PEAQOS_GAS_STATION_URL` | No | Gas station URL (not needed with `--skip-funding`) |
 | `PEAQOS_VERIFY_API_URL` | `peaqos verify status` | HTTPS origin of the Verify API, `https://mcr.peaq.xyz`; no default. Root `--verify-api-url` overrides it |
-| `PEAQOS_DEPLOYMENT_ID` | No, but always set it | Selects the contracts of every command: `peaq-mainnet`, `agung-dev` or `agung-qa`. Unset means `peaq-mainnet` |
+| `PEAQOS_DEPLOYMENT_ID` | No, but always set it | Selects peaq's contracts, not the chain of a `stream pay` or `scale order` payment: `peaq-mainnet`, `agung-dev` or `agung-qa`. Unset means `peaq-mainnet` |
 | `PEAQOS_SVM_NETWORK` | Solana | `mainnet-beta` for onboarding |
 | `PEAQOS_SVM_RPC_URL` | Solana | Separate Solana RPC endpoint |
 | `PEAQOS_ORCHESTRATION_URL` | Yes (Scale commands) | Base URL of the Machine Markets API |

@@ -17,12 +17,16 @@ When diagnosing, check exit code first: 1=input, 2=network/chain, 3=config.
 Generate fresh: `peaqos init` → choose "generate".
 
 **Symptom:** `peaqos whoami` shows deployment `peaq-mainnet` but you expect testnet, or wrong contract addresses
-**Cause:** `PEAQOS_DEPLOYMENT_ID` is missing from `.env`, so the CLI uses `peaq-mainnet`. `PEAQOS_NETWORK=testnet`, `TOKENOMICS_DEPLOYMENT_ID` and the `*_ADDRESS` variables do not select the contracts.
-**Fix:** Stop before any other chain command. Set `PEAQOS_DEPLOYMENT_ID=agung-dev` in `.env`, or rerun `peaqos init --network testnet --deployment-id agung-dev`, then `whoami` again.
+**Cause:** `PEAQOS_DEPLOYMENT_ID` is missing from `.env`, so the CLI uses `peaq-mainnet`, or an exported variable overrides the file. `PEAQOS_NETWORK=testnet`, `TOKENOMICS_DEPLOYMENT_ID` and the `*_ADDRESS` variables do not select the contracts.
+**Fix:** Stop before any other chain command. Run `unset PEAQOS_DEPLOYMENT_ID PEAQOS_NETWORK PEAQOS_RPC_URL`. Set `PEAQOS_DEPLOYMENT_ID=agung-dev` in `.env`, or rerun `peaqos init --network testnet --deployment-id agung-dev`, then `whoami` again.
+
+**Symptom:** `peaqos whoami` shows `Address: not configured` although a key is set
+**Cause:** `.env` has a raw key and a Solana RPC. In that case the CLI does not load the key for `whoami`.
+**Fix:** Nothing is broken. `PEAQOS_SVM_RPC_URL= PEAQOS_SVM_NETWORK= peaqos whoami` shows the address.
 
 **Symptom:** `peaqos whoami` shows `Chain ID: 3338` but you expect testnet
 **Cause:** `PEAQOS_RPC_URL` points at a mainnet endpoint; `PEAQOS_NETWORK` is only a label, the chain ID comes from the RPC.
-**Fix:** Set the agung RPC and `PEAQOS_DEPLOYMENT_ID=agung-dev` in `.env` (or rerun `peaqos init --network testnet --deployment-id agung-dev`), then `whoami` again.
+**Fix:** Run `unset PEAQOS_DEPLOYMENT_ID PEAQOS_NETWORK PEAQOS_RPC_URL`, because exported values win over the file. Set the agung RPC and `PEAQOS_DEPLOYMENT_ID=agung-dev` in `.env` (or rerun `peaqos init --network testnet --deployment-id agung-dev`), then `whoami` again.
 
 **Symptom:** `Your peaq_os_sdk does not support OWS wallet commands` or similar (exit 3)
 **Cause:** OWS wallet support not installed.
@@ -251,9 +255,9 @@ If you must use ≤ 0.0.3 for some reason, install Cairo + pkg-config first: `br
 **Cause:** The key used to sign the identity challenge does not match any controller address registered for the DID.
 **Fix:** Use `--identity-key-file` with the correct DID controller key, not a machine key or a different operator key. Verify the DID's controller addresses with `peaqos show machine <did>`.
 
-**Symptom:** Exit 1: `--identity-signature-file and --identity-key-file are mutually exclusive`
-**Cause:** Both signing flags were passed.
-**Fix:** Use one or the other: `--identity-key-file` for automatic signing, `--identity-signature-file` for a pre-computed signature.
+**Symptom:** Exit 1: `--identity-signature-file is no longer supported`
+**Cause:** Every run gets a fresh challenge, so a signature made before it cannot match.
+**Fix:** Use `--identity-key-file` or an active OWS wallet, or paste the signature at the prompt.
 
 **Symptom:** Exit 2: `MACHINE_IDENTITY_EXISTS`
 **Cause:** The machine has already been registered in the Market.
@@ -263,9 +267,9 @@ If you must use ≤ 0.0.3 for some reason, install Cairo + pkg-config first: `br
 
 ## Phase: Scale: Agent Pairing (exit 1 or 2)
 
-**Symptom:** Exit 1: `--agent-signature-file is required in --json mode`
-**Cause:** `--json` flag used without providing a pre-signed signature file.
-**Fix:** Either remove `--json` (interactive mode will prompt for the signature), or pass `--agent-signature-file ./agent.sig`.
+**Symptom:** Exit 1: `--agent-signature-file is no longer supported`, or `--agent-key-file or --agent-wallet is required in --json mode`
+**Cause:** Every run gets a fresh challenge, so the agent must sign during the run.
+**Fix:** Pass `--agent-key-file` or `--agent-wallet`, or drop `--json` and paste the signature at the prompt.
 
 **Symptom:** Exit 2: the pairing proof is rejected (for `scale machine onboard` the code is `MACHINE_IDENTITY_PROOF_INVALID`)
 **Cause:** The EIP-191 signature provided by the agent does not match the challenge message.

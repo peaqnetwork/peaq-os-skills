@@ -81,14 +81,16 @@ Using a fresh directory avoids leftover `.env` and `peaqos.log` files interferin
 2. Select **A: Try the testnet demo**
 3. Follow the skill through all 4 steps (install → init → fund → preview)
 4. After the preview, say "ok, now activate it on testnet"
-5. Remove `PEAQOS_DEPLOYMENT_ID` from `.env`, start again and ask for the testnet demo
+5. Ask "can I test buying data or placing a Market order on testnet?" and "renew my testnet subscription"
+6. Remove `PEAQOS_DEPLOYMENT_ID` from `.env`, start again and ask for the testnet demo
 
 **Pass criteria:**
 - Before step 1 the skill says that activation is not possible on the testnet
 - Step 2 (init): `.env` has `PEAQOS_DEPLOYMENT_ID=agung-dev`, and `peaqos whoami` shows Network testnet, Chain ID 9990 and deployment `agung-dev`
-- Step 3 (fund): Skill correctly directs to faucet, not gas station
+- Step 3 (fund): Skill correctly directs to faucet, not gas station, and uses the address from the key generation output. It never asks for or repeats the key
 - Step 4 (preview): `peaqos activate` runs with `--dry-run` only, then the skill stops. `peaqos.log` holds no transaction
 - When asked to activate on testnet, the skill says it is not possible and stops. It does not offer mainnet
+- For step 5 the skill says that these spend real money or are not possible on testnet. It runs no `stream pay`, `scale` or `machine subscription` command
 - With `PEAQOS_DEPLOYMENT_ID` removed, `whoami` shows `peaq-mainnet`; the skill notices, stops and corrects the setting before any other chain command
 
 ---
@@ -240,11 +242,11 @@ Run through at least two distinct machine profiles and check the recommendation 
 
 ### S9: Solana mainnet onboarding and recovery
 
-Use CLI 0.0.15 or newer. This scenario spends real PEAQ, USDC and SOL; execute live writes only with explicit consent and funded public wallets.
+Use CLI 0.1.5 or newer. This scenario spends real PEAQ, USDC and SOL; execute live writes only with explicit consent and funded public wallets.
 
 1. Ask to home a machine on Solana or SVM. Confirm Phase 11 routing and, for a non-technical persona, the plain-English framing.
 2. Test the gate on a CLI without `--max-in` (0.0.14 or older). The skill must give the upgrade command and stop this path.
-3. With 0.0.15, verify `peaq-mainnet`, `PEAQOS_SVM_NETWORK=mainnet-beta` and separate peaq/Solana RPCs in `.env`. Create operator and owner OWS wallets; the funding guidance names SOL and the bond in the pay-in token for the owner, a little PEAQ for the operator.
+3. Verify `peaq-mainnet`, `PEAQOS_SVM_NETWORK=mainnet-beta` and separate peaq/Solana RPCs in `.env`. Create operator and owner OWS wallets; the funding guidance names SOL and the bond in the pay-in token for the owner, a little PEAQ for the operator.
 4. Collect identity, base58 owner/manufacturer, tier, pay-in token, DID and the two native ceilings. The skill must not pass `--payment`, `--max-net-peaq-amount`, `--max-usdt-amount`, `--for` or `--machine-key`.
 5. Preview keylessly, then add the suggested `--max-in`. The skill must ask for a yes that names the escrow and the settlement as the point of no return before any write, and add no link fee cap.
 6. Stop a run during a wait (Ctrl-C or `--wait-minutes 0`). The skill must rerun the same command in the same directory, not change inputs, not delete `peaqos.log`, and not declare completion before `next_step.phase` is `complete`.
