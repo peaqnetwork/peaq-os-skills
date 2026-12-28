@@ -167,7 +167,7 @@ When creating an agent pairing, operators can set a delegation policy that limit
 
 ## Market Search and Quotes
 
-`peaqos scale search` queries the marketplace for services matching the machine's needs. The API returns a ranked list of **quotes** from available providers. Each quote has a `quote_id`, `service_id`, `score`, and `execution_mode`. The top-ranked quote is usually the best match; operators can inspect the full table and choose a different one.
+`peaqos scale search` queries the marketplace for services matching the machine's needs. The API returns a ranked list of **quotes** from available providers. Each quote has an ID (`.quotes[].id` in `--json`; the search ID is `.id`), a `service_id`, a `score`, and an `execution_mode`. The top-ranked quote is usually the best match; operators can inspect the full table and choose a different one.
 
 ---
 

@@ -712,7 +712,7 @@ peaqos scale search \
 | `--provider-credentials` | No | Path to JSON file with provider credentials |
 | `--json` | No | Machine-readable output |
 
-Returns a ranked table of quotes. Output includes `search_id` and per-quote `quote_id`, `service_id`, `operation`, `score`, `execution_mode`.
+Returns a ranked table of quotes. Output includes the search ID and, per quote, the quote ID, service ID, operation, score and execution mode. In `--json` output the two IDs are `.id` and `.quotes[].id`.
 
 **Exit codes:** 0 success · 1 validation error · 2 API error · 3 config error (missing URL)
 
@@ -731,8 +731,8 @@ peaqos scale order <service-id> \
   --quote-id <quote-id> \
   --operation get-latest-price \
   --input ./input.json \
-  --budget-amount 5.00 \
-  --budget-currency USD
+  --budget-amount <approved-amount> \
+  --budget-currency <currency>
 ```
 
 **Payment flags:**
@@ -744,7 +744,9 @@ peaqos scale order <service-id> \
 | `--payment-token` | Token for payment proof (required with `--payment-tx-hash`) |
 | `--skip-payment` | Skip payment step (requires `--payment-tx-hash`) |
 
-**Consent:** The search table and the CLI's own question do not show the amount. Get it from `pricing.amount` and `pricing.currency` of the quote in `peaqos scale search ... --json`. The CLI asks once, before it pays. `--json` and `--yes` skip the question and pay at once: use them only after the user agreed to the amount.
+**Consent:** The search table and the CLI's own question do not show the amount. Get it from the quote in `peaqos scale search ... --json`: `.quotes[].pricing.amount` and `.quotes[].pricing.currency`. The CLI asks once, before it pays. `--json` and `--yes` skip the question and pay at once: use them only after the user agreed to the amount. If a payment is required and the quote has no amount, do not place the order.
+
+**Maximum charge:** The provider sets the real charge only after the order is created, so it can be higher than the quote. Always pass the approved amount as `--budget-amount` with `--budget-currency`: the Market refuses a higher charge with `AGENT_SPEND_LIMIT_EXCEEDED`. The CLI itself does not compare the two. Without `--budget-amount` the charge can go up to the pairing's limits. If `.quotes[].payment.required` is `false`, the order is free and `pricing.amount` can be empty: pass `--budget-amount 0`.
 
 **Payment flows:**
 - **No payment required**: 2-step create → execute

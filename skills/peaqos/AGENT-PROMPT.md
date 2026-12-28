@@ -527,14 +527,20 @@ peaqos scale search \
   --budget-currency USD
 ```
 
-Show the results table. Capture `search_id` and the preferred `quote_id` (top-ranked by default).
+Show the results table. Capture the search ID and the preferred quote ID (top-ranked by default). In `--json` output they are `.id` and `.quotes[].id`.
 
 If no quotes returned:
 > "No matching services found. Try: removing `--native-only` if set, adding `--allow-handoff` to include external handoff services, increasing your budget, or broadening the service type."
 
 **Step 3: Place the order**
 
-The search table and the CLI's own question do not show the amount. Get it from `pricing.amount` and `pricing.currency` of the quote in `peaqos scale search ... --json`, with the `search_id` and `quote_id` from the same output. Tell the user the amount, the currency and the service, and wait for a clear yes before you run the command below. If the quote has no amount, say that the price is unknown and do not place the order. Never use `--json` or `--yes` in place of that yes: both skip the CLI's question and pay at once.
+The search table and the CLI's own question do not show the amount. Get it from the quote in `peaqos scale search ... --json`: `.quotes[].pricing.amount` and `.quotes[].pricing.currency`. Use `.id` (search ID) and `.quotes[].id` (quote ID) from the same output. Tell the user the amount, the currency and the service, and wait for a clear yes before you run the command below. If a payment is required and the quote has no amount, say that the price is unknown and do not place the order.
+
+The provider sets the real charge only after the order is created, so it can be higher than the quote. Always pass the approved amount as `--budget-amount` with `--budget-currency`: the Market refuses a higher charge with `AGENT_SPEND_LIMIT_EXCEEDED`. After that error, ask for a new yes before you raise the amount. The CLI itself does not compare the two. Without `--budget-amount` the charge can go up to the pairing's limits.
+
+If `.quotes[].payment.required` is `false`, the order is free and `pricing.amount` can be empty: pass `--budget-amount 0`. A free order needs no yes to an amount.
+
+For a paid order, never use `--json` or `--yes` in place of that yes: both skip the CLI's question and pay at once.
 
 ```
 peaqos scale order <service-id> \
@@ -542,7 +548,9 @@ peaqos scale order <service-id> \
   --agent-pairing-id <pairing-id> \
   --pairing-token-file ./pairing.token \
   --search-id <search-id> \
-  --quote-id <quote-id>
+  --quote-id <quote-id> \
+  --budget-amount <approved-amount> \
+  --budget-currency <currency>
 ```
 
 The CLI shows an order summary with the payment status, not the amount, and asks once. After that it pays without another question.

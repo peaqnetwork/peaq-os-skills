@@ -594,13 +594,17 @@ Useful filters:
 - `--region eu-west`: preferred region
 - `--capabilities realtime,verified`: required service capabilities
 
-Output includes a `search_id` and per-quote `quote_id` / `service_id` / `score` / `execution_mode`. Capture the top-ranked quote for the order step.
+Output includes a search ID and, per quote, a quote ID, service ID, score and execution mode. In `--json` output the two IDs are `.id` and `.quotes[].id`. Capture the top-ranked quote for the order step.
 
 If nothing comes back: remove `--native-only`, add `--allow-handoff`, raise `--budget-max`, or broaden `--service-type`.
 
 ### Step 4: Place an order
 
-The search table and the CLI's own question do not show the amount. Get it from `pricing.amount` and `pricing.currency` of the quote in `peaqos scale search ... --json` and agree to it before you run the command. `--json` and `--yes` skip the question and pay at once.
+The search table and the CLI's own question do not show the amount. Get it from the quote in `peaqos scale search ... --json`: `.quotes[].pricing.amount` and `.quotes[].pricing.currency`. Agree to it before you run the command. `--json` and `--yes` skip the question and pay at once. If a payment is required and the quote has no amount, do not place the order.
+
+The provider sets the real charge only after the order is created, so it can be higher than the quote. Always pass the approved amount as `--budget-amount` with `--budget-currency`: the Market refuses a higher charge with `AGENT_SPEND_LIMIT_EXCEEDED`. The CLI itself does not compare the two. Without `--budget-amount` the charge can go up to the pairing's limits.
+
+If `.quotes[].payment.required` is `false`, the order is free and `pricing.amount` can be empty: pass `--budget-amount 0`.
 
 ```bash
 peaqos scale order <service-id> \
@@ -608,11 +612,13 @@ peaqos scale order <service-id> \
   --agent-pairing-id <pairing-id> \
   --pairing-token-file ./pairing.token \
   --search-id <search-id> \
-  --quote-id <quote-id>
+  --quote-id <quote-id> \
+  --budget-amount <approved-amount> \
+  --budget-currency <currency>
 ```
 
 Payment shape depends on the service:
-- **No payment required**: 2-step create → execute, no flags needed
+- **No payment required**: 2-step create → execute, no payment flags needed
 - **Wallet payment (EVM)**: 5-step create → intent → send → proof → execute, handled automatically when an OWS wallet is active
 - **Pre-completed payment**: pass `--payment-tx-hash <hash> --payment-chain <chain> --payment-token <token> --skip-payment`
 - **x402**: 6-step create → intent → sign → proof → execute → confirm, used by paid-HTTP Agentic Market services (e.g. Wolfram Alpha over USDC on Base). The CLI signs the provider's payment challenge locally with the active wallet: no separate on-chain transfer, no tx-hash prompt: and confirms delivery automatically.

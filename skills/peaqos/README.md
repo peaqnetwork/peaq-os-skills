@@ -94,7 +94,7 @@ These are the underlying commands. In activation rows, `...` means the required 
 | Register a machine in the Market | `peaqos scale machine onboard --identity-ref did:peaq:<decimal-id> --display-name "<name>" --owner-id <owner> --machine-type <type> --runtime-profile <profile> --identity-key-file ./controller.key` |
 | Pair an AI agent to a machine | `peaqos scale agent pair --machine-id mach_<id> --agent-address 0x<addr> --agent-provider <name> --agent-role machine-market-buyer` |
 | Search the Market | `peaqos scale search --machine-id mach_<id> --service-type <type> --pairing-token-file ./pairing.token` |
-| Place an order | `peaqos scale order <service-id> --machine-id mach_<id> --agent-pairing-id <pairing-id> --pairing-token-file ./pairing.token --search-id <search-id> --quote-id <quote-id>` |
+| Place an order | `peaqos scale order <service-id> --machine-id mach_<id> --agent-pairing-id <pairing-id> --pairing-token-file ./pairing.token --search-id <search-id> --quote-id <quote-id> --budget-amount <approved-amount> --budget-currency <currency>` |
 | Confirm order delivery | `peaqos scale order received <order-id> --pairing-token-file ./pairing.token` |
 | Dispute an order | `peaqos scale order dispute <order-id> --reason "<reason>" --pairing-token-file ./pairing.token` |
 | List orders for a machine | `peaqos scale order list --machine-id mach_<id>` |
