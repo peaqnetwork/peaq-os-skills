@@ -77,7 +77,7 @@ Architecture A is self-owned: the configured signer signs, owns and pays. Archit
 | Machine wallet (owner) | Transfer NFT; set or clear controller; lifecycle, subscription and DID actions | |
 | Operator (controller) | Suspend, resume, subscription renewals, DID updates | Transfer NFT; set or clear controller |
 
-Transfer uses standard ERC-721 authority and retains the controller. No prior operator activation is required.
+Only the owner can transfer. A transfer retains the controller and does not check that the receiver can handle an NFT. No prior operator activation is required.
 
 ## Tie-breakers (apply in order when no row matches exactly)
 

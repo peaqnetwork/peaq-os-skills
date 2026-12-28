@@ -209,7 +209,7 @@ peaqos machine subscription renew MACHINE_ID --payment RAIL [--slippage-bps N]
 
 peaqos machine approve MACHINE_ID OPERATOR
 peaqos machine approve-all OPERATOR --allow|--revoke
-peaqos machine transfer MACHINE_ID TO [--unsafe] [--data-hex HEX]
+peaqos machine transfer MACHINE_ID TO [--dry-run]
 
 peaqos machine did set-controller MACHINE_ID CONTROLLER
 peaqos machine did clear-controller MACHINE_ID
@@ -226,18 +226,18 @@ Every write runs the same sequence: validate locally, reconcile the journal (a p
 
 Details that matter:
 
-- **Who may sign.** Suspend, resume, renew, and DID updates: owner or controller. `set-controller` and `clear-controller`: owner only. Transfers: standard ERC-721 authority. Points and credits from a renewal land on the **owner** even when the controller pays.
+- **Who may sign.** Suspend, resume, renew, and DID updates: owner or controller. `set-controller` and `clear-controller`: owner only. Transfers: the owner only; an approval does not allow them. Points and credits from a renewal land on the **owner** even when the controller pays.
 - **`approve-all` is not scoped to one machine.** It grants the operator every MachineRegistry machine the signer owns, including ones activated later.
-- **`transfer` is safe by default** (`safeTransferFrom`). `--unsafe` selects `transferFrom`, which can strand the NFT in an incompatible contract. Transfer does not rotate the DID controller.
+- **`transfer` does not check the receiver.** A machine sent to a contract that cannot handle NFTs can be lost for good, and only the new owner can send it back. Confirm the full receiving address with the user first, and run it with `--dry-run`. The current deployments have one transfer path and refuse `--unsafe` and `--data-hex` (`SAFE_TRANSFER_UNSUPPORTED`). It attaches a fee for telling the connected chains. A Solana-homed machine (`--chain solana`) also needs `--evm-operator`. Transfer does not rotate the DID controller.
 - **DID setters replace whole arrays.** The file or index list you pass is the complete new state. Authentication indices point into the verification-method array by position. `--index` and `--clear` are mutually exclusive and one is required.
-- **Renewal takes no `--tier`.** The contract renews at the stored tier and extends from the current period end, not from now. `--payment usdt` requires `--slippage-bps`.
+- **Do not pass `--tier` to a renewal.** The flag exists, but the current deployments refuse it (`RENEWAL_TIER_UNSUPPORTED`). They renew at the stored tier and extend from the current period end, not from now. `--payment usdt` requires `--slippage-bps`.
 - **Relocation is read-only.** `relocation status` reports `pending`, `arrived`, `completed`, `cancelled`, or `conflicting`. Initiation and cancellation are absent until the protocol publishes a fee quote; relocation is also disabled on chain today.
 
 ```bash
 peaqos machine status 57896044618658097711785492504343953926634992332820282019728792003956564819975 --json
 peaqos machine suspend <machine-id> --yes
 peaqos machine subscription renew <machine-id> --payment usdt --slippage-bps 50 --yes
-peaqos machine transfer <machine-id> 0xRecipient --yes
+peaqos machine transfer <machine-id> 0xRecipient --dry-run   # then confirm the address and run it without --dry-run
 ```
 
 Exit codes and `error_code` values are the ones documented under [`peaqos activate`](#peaqos-activate): one taxonomy for both.
@@ -447,7 +447,7 @@ peaqos stream publish \
 
 **Required:** `--input` (file path or http(s) URL), `--output-dir`, the three X25519 recipient public keys (owner/operator/machine), `--signing-key-file` (Ed25519 private key file), `--machine-did`, `--machine-key-id`.
 
-**Optional:** `--chunk-size` (bytes, default `262144`), `--json`, and S3 upload: `--s3 s3://bucket/prefix/`, `--s3-region`, `--s3-endpoint` (MinIO/R2). S3 needs `pip install "peaq-os-cli[s3]"` plus `PEAQOS_S3_ACCESS_KEY_ID` / `PEAQOS_S3_SECRET_ACCESS_KEY` (or the boto3 chain).
+**Optional:** `--chunk-size` (bytes, default `262144`), `--json`, and S3 upload: `--s3 s3://bucket/prefix/`, `--s3-region`, `--s3-endpoint` (MinIO/R2). S3 needs `pip install "peaq-os-cli[s3]"` plus `PEAQOS_S3_ACCESS_KEY_ID` / `PEAQOS_S3_SECRET_ACCESS_KEY` (or the boto3 chain). AWS charges for storage and requests, also for a testnet machine.
 
 **Exit codes:** 0 success · 1 validation (bad key hex, missing input) · 2 URL download or S3 upload failure
 
@@ -496,7 +496,7 @@ peaqos stream consume \
 
 ### `peaqos stream distribute`
 
-Seller: wait for a buyer's payment confirmation, then auto-generate access files (same re-key as `grant`) and deliver them to S3, returning a pre-signed download URL (for the first access file). Polls `--confirmation-url` every `--poll-interval`s (default 30) until confirmed or `--timeout`s (default 3600). The endpoint must return JSON with `status` (`confirmed`), the matching `order_id`, a non-empty `tx_hash`, `buyer_id` and `buyer_public_key_hex`; a response with a non-confirmed `status` or a mismatched `order_id` is retried until the timeout, a confirmed response missing `tx_hash`, `buyer_id` or `buyer_public_key_hex` stops `distribute` at once with exit 1.
+Seller: wait for a buyer's payment confirmation, then auto-generate access files (same re-key as `grant`) and deliver them to S3 (AWS charges for it, also for a testnet machine), returning a pre-signed download URL (for the first access file). Polls `--confirmation-url` every `--poll-interval`s (default 30) until confirmed or `--timeout`s (default 3600). The endpoint must return JSON with `status` (`confirmed`), the matching `order_id`, a non-empty `tx_hash`, `buyer_id` and `buyer_public_key_hex`; a response with a non-confirmed `status` or a mismatched `order_id` is retried until the timeout, a confirmed response missing `tx_hash`, `buyer_id` or `buyer_public_key_hex` stops `distribute` at once with exit 1.
 
 ```bash
 peaqos stream distribute \
@@ -602,7 +602,7 @@ peaqos scale machine onboard \
 **Signing modes (checked in order):**
 1. `--identity-key-file`: sign with provided private key
 2. OWS wallet active: sign via active OWS wallet automatically
-3. Manual fallback: CLI prompts to paste EIP-191 signature
+3. Manual fallback: CLI prompts to paste the signature (EIP-191 for a peaq-homed machine, base58 Ed25519 for a Solana-homed one)
 
 **Exit codes:** 0 success · 1 validation error · 2 API/proof error · 3 config error (missing `PEAQOS_ORCHESTRATION_URL`)
 
@@ -744,6 +744,8 @@ peaqos scale order <service-id> \
 | `--payment-token` | Token for payment proof (required with `--payment-tx-hash`) |
 | `--skip-payment` | Skip payment step (requires `--payment-tx-hash`) |
 
+**Consent:** The search table and the CLI's own question do not show the amount. Get it from `pricing.amount` and `pricing.currency` of the quote in `peaqos scale search ... --json`. The CLI asks once, before it pays. `--json` and `--yes` skip the question and pay at once: use them only after the user agreed to the amount.
+
 **Payment flows:**
 - **No payment required**: 2-step create → execute
 - **Wallet payment (EVM)**: 5-step create → intent → send → proof/escrow → execute. OWS wallets handle EVM transfers automatically.
@@ -817,7 +819,7 @@ peaqos monetize opt-out KEY [same options] [--yes] [--json]
 
 `KEY` is a canonical decimal machine ID or `did:peaq:<decimal machine id>`. Address DIDs (`did:peaq:0x…`), leading zeros, signs, hex, and exponents are rejected locally: there is no translation from a 1.0 address DID to a 2.0 machine ID.
 
-`PEAQOS_DEPLOYMENT_ID` selects the deployment; unset means `peaq-mainnet`. The SDK resolves the MCR URL, chain ID, `MachineRegistry`, and API version from that deployment and the server's live compatibility signal (`GET /.well-known/peaq-monetization`). `PEAQOS_MCR_API_URL`, `IDENTITY_REGISTRY_ADDRESS`, and `PEAQOS_RPC_URL` are not read; an explicit `--api-url` exits `3`. `status` needs no signer; writes sign with the active OWS wallet, or with `PEAQOS_PRIVATE_KEY` when no wallet is selected, and the signing address must be the machine's current **owner or DID controller** (a key without current owner/controller authority is not authorized).
+`PEAQOS_DEPLOYMENT_ID` selects the deployment; unset means `peaq-mainnet`. The SDK resolves the MCR URL, chain ID, `MachineRegistry`, and API version from that deployment and the server's live compatibility signal (`GET /.well-known/peaq-monetization`). `PEAQOS_MCR_API_URL`, `IDENTITY_REGISTRY_ADDRESS`, and `PEAQOS_RPC_URL` are not read; an explicit `--api-url` exits `3`. `status` needs no signer; writes sign with the active OWS wallet, or with `PEAQOS_PRIVATE_KEY` when no wallet is selected, and the signing address must be the machine's current **owner or DID controller** (a key without current owner/controller authority is not authorized). For a Solana-homed machine only the OWS wallet of the current native owner can sign.
 
 Before a write the CLI reads the current state; an already-satisfied state returns without a prompt, signature, or PUT. Only `503 MACHINE_UNAVAILABLE` is retried. A timeout during a PUT is ambiguous (the MCR may have applied it): rerun the same command, which reads first and sends no second PUT if the state is already there.
 

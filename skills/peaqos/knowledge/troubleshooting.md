@@ -272,18 +272,14 @@ If you must use ≤ 0.0.3 for some reason, install Cairo + pkg-config first: `br
 **Fix:** Pass `--agent-key-file` or `--agent-wallet`, or drop `--json` and paste the signature at the prompt.
 
 **Symptom:** Exit 2: the pairing proof is rejected (for `scale machine onboard` the code is `MACHINE_IDENTITY_PROOF_INVALID`)
-**Cause:** The EIP-191 signature provided by the agent does not match the challenge message.
+**Cause:** The signature does not match the challenge message, or has the wrong type: EIP-191 for an EVM key, base58 Ed25519 for a Solana key.
 **Fix:** Ensure the agent signed the exact challenge message string (including whitespace). The message is displayed during the pairing flow: relay it to the agent exactly as shown.
 
 **Symptom:** Pairing token lost / not saved
 **Cause:** The token was displayed once and the window was closed or cleared.
-**Fix:** The token cannot be recovered. Revoke the existing pairing and create a new one:
+**Fix:** The token cannot be recovered. Get a new one for the same pairing, with the pairing ID from the `agent pair` output:
 ```bash
-# List pairings to find the pairing ID
-peaqos scale machine list
-
-# Create a fresh pairing
-peaqos scale agent pair --machine-id <id> ...
+peaqos scale agent refresh <pairing-id> --machine-id <id> --agent-address <address> --agent-provider <provider> --agent-role <role>
 ```
 
 ---
@@ -296,11 +292,11 @@ peaqos scale agent pair --machine-id <id> ...
 
 **Symptom:** Exit 2: `AGENT_AUTH_INVALID` / `pairing token invalid` (`AUTH_REQUIRED` means the platform API key is missing, not the pairing token)
 **Cause:** The pairing token in `--pairing-token-file` is expired, revoked, or for a different machine.
-**Fix:** Verify the token file contains the correct token for this machine. If expired, create a fresh pairing:
+**Fix:** Verify the token file contains the correct token for this machine. If expired, get a new token for the same pairing:
 ```bash
-peaqos scale agent pair --machine-id <id> ...
+peaqos scale agent refresh <pairing-id> --machine-id <id> --agent-address <address> --agent-provider <provider> --agent-role <role>
 ```
-The CLI has no session-refresh subcommand; re-running `agent pair` is the CLI path. From code, rotate the session with `client.orchestration.createAgentPairingSession(...)` (JS) or `create_agent_pairing_session` (Python), signing a fresh challenge.
+If the pairing was revoked, create a new one with `peaqos scale agent pair`.
 
 **Symptom:** `peaqos scale` returns `Error: No such command 'scale'` or similar
 **Cause:** The installed `peaq-os-cli` predates the Scale command group.

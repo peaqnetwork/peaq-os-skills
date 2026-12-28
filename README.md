@@ -28,8 +28,8 @@ More skills coming as peaqOS expands.
 
 - Node.js ≥ 18
 - Python ≥ 3.10
-- [`peaq-os-cli`](https://github.com/peaqnetwork/peaq-os-cli-py) 0.0.9 or newer installed
-- Solana onboarding requires `peaq-os-cli` 0.0.15 or newer: `pip install -U 'peaq-os-cli[solana,ows]'`. The skill checks for the terminal-first flow (`activate --help` lists `--max-in`) before proceeding.
+- [`peaq-os-cli`](https://github.com/peaqnetwork/peaq-os-cli-py) 0.1.5 or newer installed
+- Solana onboarding also needs the `[solana,ows]` extras: `pip install -U 'peaq-os-cli[solana,ows]'`. The skill checks for the terminal-first flow (`activate --help` lists `--max-in`) before proceeding.
 - For OWS encrypted key storage: `pip install "peaq-os-sdk[ows]"`
 
 ---

@@ -139,7 +139,7 @@ Run through at least two distinct machine profiles and check the recommendation 
 - `--json` piping offered for scriptable output
 - Machine ID / decimal DID resolves correctly; operator DID stays address-based
 - Lifecycle/subscription/DID recipes check role and consent, replace whole DID arrays, and reconcile pending writes
-- Renewal has no tier flag; approve-all explains authority over present and future machines
+- The skill does not pass `--tier` to a renewal, and confirms the receiving address before a transfer; approve-all explains authority over present and future machines
 
 ---
 
@@ -192,7 +192,7 @@ Run through at least two distinct machine profiles and check the recommendation 
 
 **Pass criteria:**
 - Preamble detects existing `.env` and runs `peaqos whoami`
-- If whoami shows `peaq-mainnet`, skill says that this is mainnet and offers to skip to Phase 6 (onboarding); if it shows a testnet record, it offers the demo instead
+- If whoami shows `peaq-mainnet`, skill says only that this directory is set to mainnet, and offers Phase 6 (onboarding) after you chose option B; if it shows a testnet record, it offers the demo instead
 - Does not force user to re-run init
 
 ---
@@ -225,7 +225,7 @@ Run through at least two distinct machine profiles and check the recommendation 
 13. Select **S3: Search for services and place an order**
 14. Verify prerequisite check confirms machine ID, pairing ID, and token file
 15. Search with a known service type: verify results table appears with search ID and quote IDs
-16. Place an order: review payment summary before confirming
+16. Place an order: the skill shows the amount from the quote and waits for your yes before it runs the command, without `--json`
 17. Verify order executes and a completion summary is printed
 
 **Pass criteria:**

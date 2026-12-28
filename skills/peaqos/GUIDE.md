@@ -415,7 +415,7 @@ Shows tabular output: peaqID, Machine ID, MCR score, Rating.
 
 ### Machine lifecycle, ownership and DID management
 
-New in 0.0.8. Everything after onboarding: lifecycle, subscription payments, ERC-721 ownership, DID updates, and relocation status. `PEAQOS_DEPLOYMENT_ID` selects the network; unset means `peaq-mainnet`.
+New in 0.0.8. Everything after onboarding: lifecycle, subscription payments, ERC-721 ownership, DID updates, and relocation status. `PEAQOS_DEPLOYMENT_ID` selects the network; unset means `peaq-mainnet`. Never run `subscription activate` or `subscription renew` on the agung testnet: they revert there and have no `--dry-run`.
 
 ```text
 peaqos machine status MACHINE_ID
@@ -427,7 +427,7 @@ peaqos machine subscription renew MACHINE_ID --payment RAIL [--slippage-bps N]
 
 peaqos machine approve MACHINE_ID OPERATOR
 peaqos machine approve-all OPERATOR --allow|--revoke
-peaqos machine transfer MACHINE_ID TO [--unsafe] [--data-hex HEX]
+peaqos machine transfer MACHINE_ID TO [--dry-run]
 
 peaqos machine did set-controller MACHINE_ID CONTROLLER
 peaqos machine did clear-controller MACHINE_ID
@@ -444,18 +444,18 @@ Every write runs the same sequence: validate locally, reconcile the journal (a p
 
 Details that matter:
 
-- **Who may sign.** Suspend, resume, renew, and DID updates: owner or controller. `set-controller` and `clear-controller`: owner only. Transfers: standard ERC-721 authority. Points and credits from a renewal land on the **owner** even when the controller pays.
+- **Who may sign.** Suspend, resume, renew, and DID updates: owner or controller. `set-controller` and `clear-controller`: owner only. Transfers: the owner only; an approval does not allow them. Points and credits from a renewal land on the **owner** even when the controller pays.
 - **`approve-all` is not scoped to one machine.** It grants the operator every MachineRegistry machine the signer owns, including ones activated later.
-- **`transfer` is safe by default** (`safeTransferFrom`). `--unsafe` selects `transferFrom`, which can strand the NFT in an incompatible contract. Transfer does not rotate the DID controller.
+- **`transfer` does not check the receiver.** A machine sent to a contract that cannot handle NFTs can be lost for good, and only the new owner can send it back. Confirm the full receiving address with the user first, and run it with `--dry-run`. The current deployments have one transfer path and refuse `--unsafe` and `--data-hex` (`SAFE_TRANSFER_UNSUPPORTED`). It attaches a fee for telling the connected chains. A Solana-homed machine (`--chain solana`) also needs `--evm-operator`. Transfer does not rotate the DID controller.
 - **DID setters replace whole arrays.** The file or index list you pass is the complete new state. Authentication indices point into the verification-method array by position. `--index` and `--clear` are mutually exclusive and one is required.
-- **Renewal takes no `--tier`.** The contract renews at the stored tier and extends from the current period end, not from now. `--payment usdt` requires `--slippage-bps`.
+- **Do not pass `--tier` to a renewal.** The flag exists, but the current deployments refuse it (`RENEWAL_TIER_UNSUPPORTED`). They renew at the stored tier and extend from the current period end, not from now. `--payment usdt` requires `--slippage-bps`.
 - **Relocation is read-only.** `relocation status` reports `pending`, `arrived`, `completed`, `cancelled`, or `conflicting`. Initiation and cancellation are absent until the protocol publishes a fee quote; relocation is also disabled on chain today.
 
 ```bash
 peaqos machine status 57896044618658097711785492504343953926634992332820282019728792003956564819975 --json
 peaqos machine suspend <machine-id> --yes
 peaqos machine subscription renew <machine-id> --payment usdt --slippage-bps 50 --yes
-peaqos machine transfer <machine-id> 0xRecipient --yes
+peaqos machine transfer <machine-id> 0xRecipient --dry-run   # then confirm the address and run it without --dry-run
 ```
 
 Exit codes and `error_code` values are the ones documented under [`peaqos activate`](knowledge/cli-reference.md#peaqos-activate): one taxonomy for both.
@@ -539,7 +539,7 @@ peaqos scale machine onboard \
 Signing the identity challenge (checked in this order):
 1. `--identity-key-file ./controller.key`: sign automatically with the DID controller key
 2. Active OWS wallet (`PEAQOS_OWS_WALLET` set): signs via the vault
-3. Manual prompt: the CLI displays the challenge and asks you to paste the signature
+3. Manual prompt: the CLI displays the challenge and asks you to paste the signature (EIP-191 for a peaq-homed machine, base58 Ed25519 for a Solana-homed one)
 
 The plain `PEAQOS_PRIVATE_KEY` in `.env` does **not** auto-sign the identity challenge: without `--identity-key-file` or an OWS wallet, the CLI falls through to the manual prompt every time.
 
@@ -566,7 +566,15 @@ The pairing token is shown exactly once. Save it immediately:
 echo "<token>" > ./pairing.token && chmod 600 ./pairing.token
 ```
 
-If the token is lost or the session expires (`AGENT_AUTH_INVALID`), re-run `peaqos scale agent pair` to create a fresh pairing: the CLI does not currently expose a dedicated session-refresh subcommand.
+If the token is lost or the session expires (`AGENT_AUTH_INVALID`), get a new token for the same pairing. Its limits stay as they are, and the new token is also shown once:
+
+```bash
+peaqos scale agent refresh <pairing-id> \
+  --machine-id mach_<id> \
+  --agent-address 0x<agent-address> \
+  --agent-provider teneo \
+  --agent-role machine-market-buyer
+```
 
 ### Step 3: Search the Market
 
@@ -592,6 +600,8 @@ If nothing comes back: remove `--native-only`, add `--allow-handoff`, raise `--b
 
 ### Step 4: Place an order
 
+The search table and the CLI's own question do not show the amount. Get it from `pricing.amount` and `pricing.currency` of the quote in `peaqos scale search ... --json` and agree to it before you run the command. `--json` and `--yes` skip the question and pay at once.
+
 ```bash
 peaqos scale order <service-id> \
   --machine-id mach_<id> \
@@ -607,7 +617,7 @@ Payment shape depends on the service:
 - **Pre-completed payment**: pass `--payment-tx-hash <hash> --payment-chain <chain> --payment-token <token> --skip-payment`
 - **x402**: 6-step create → intent → sign → proof → execute → confirm, used by paid-HTTP Agentic Market services (e.g. Wolfram Alpha over USDC on Base). The CLI signs the provider's payment challenge locally with the active wallet: no separate on-chain transfer, no tx-hash prompt: and confirms delivery automatically.
 
-The CLI prints an order summary and asks for confirmation before any transfer. Capture the `order_id`.
+The CLI prints an order summary with the payment status, not the amount, and asks once before it pays. Capture the `order_id`.
 
 ### Step 5: Confirm or dispute
 
@@ -656,7 +666,7 @@ peaqos stream publish \
   --signing-key-file ./machine-ed25519.key \
   --machine-did <machine-did> --machine-key-id "<machine-did>#keys-1"   # did:peaq:<decimal id> for a 2.0 machine, did:peaq:0x<address> for a 1.0 machine
 
-# Optional: host the ciphertext on S3 (needs pip install "peaq-os-cli[s3]" + S3 creds in env)
+# Optional: host the ciphertext on S3 (AWS charges for it, also for a testnet machine; needs pip install "peaq-os-cli[s3]" + S3 creds in env)
 peaqos stream publish ... --s3 s3://my-bucket/streams/ --s3-region eu-west-1
 ```
 
@@ -670,7 +680,7 @@ peaqos stream grant \
   --chunk-dir ./out --buyer-public-key 0x<64hex> --buyer-id did:peaq:0x<buyer> \
   --owner-private-key-file ./owner-x25519.key --output-dir ./buyer-access
 
-# Automatic: wait for payment confirmation, then grant + deliver to S3
+# Automatic: wait for payment confirmation, then grant + deliver to S3 (AWS charges for it)
 peaqos stream distribute \
   --chunk-dir ./out --owner-private-key-file ./owner-x25519.key \
   --confirmation-url https://api.example.com/orders/ord-001/status \
