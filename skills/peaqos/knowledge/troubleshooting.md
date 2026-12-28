@@ -16,21 +16,17 @@ When diagnosing, check exit code first: 1=input, 2=network/chain, 3=config.
 **Fix:** Verify the key is exactly 64 hex characters with `0x` prefix (66 chars total).
 Generate fresh: `peaqos init` → choose "generate".
 
-**Symptom:** `peaqos whoami` shows wrong contract addresses
-**Cause:** Env vars set for wrong network, or stale `.env` from a previous run.
-**Fix:** Check `PEAQOS_NETWORK` matches your intent. Re-run `peaqos init` to regenerate.
+**Symptom:** `peaqos whoami` shows deployment `peaq-mainnet` but you expect testnet, or wrong contract addresses
+**Cause:** `PEAQOS_DEPLOYMENT_ID` is missing from `.env`, so the CLI uses `peaq-mainnet`, or an exported variable overrides the file. `PEAQOS_NETWORK=testnet`, `TOKENOMICS_DEPLOYMENT_ID` and the `*_ADDRESS` variables do not select the contracts.
+**Fix:** Stop before any other chain command. Run `unset PEAQOS_DEPLOYMENT_ID PEAQOS_NETWORK PEAQOS_RPC_URL`. Set `PEAQOS_DEPLOYMENT_ID=agung-dev` in `.env`, or rerun `peaqos init --network testnet --deployment-id agung-dev`, then `whoami` again.
 
-**Symptom:** `Missing required env var: EVENT_REGISTRY_ADDRESS`, exit 3 after init.
-**Cause:** The wizard left the variable empty: CLI 0.0.9 has no default on any network, and no version has an agung default (a mainnet init on 0.0.10 to 0.0.12 run offline also leaves it empty). Every command building an SDK client then fails.
-**Fix:** Fill it and verify all six addresses using `GUIDE.md#network-reference`. Mainnet 2.0: `0xA1e7F1d7B24dAb55Dc92491e6d9B89F6E925Ad1e`; mainnet 1.0: `0x43c6AF2E14dc1327dc3cc6c7117D1CD72fffEcbA`; agung: `0x2DAD8905380993940e340C5cE6d313d5c2780040`. Confirm `TOKENOMICS_DEPLOYMENT_ID` in `whoami`'s `Tokenomics 2.0:` block.
-
-**Symptom:** A 2.0 machine's events land in the 1.0 EventRegistry after a mainnet `peaqos init`.
-**Cause:** CLI 0.0.10 to 0.0.12 prefill the mainnet network default, which is the 1.0 registry `0x43c6AF2E14dc1327dc3cc6c7117D1CD72fffEcbA`. CLI 0.0.13 or newer writes the 2.0 registry `0xA1e7F1d7B24dAb55Dc92491e6d9B89F6E925Ad1e` instead, unless `EVENT_REGISTRY_ADDRESS` is already in the environment. The CLI loads an existing `.env` into the environment before init runs, so a stale 1.0 value in `.env` survives an upgrade and rerun, the same as a shell export.
-**Fix:** Edit `.env` to `EVENT_REGISTRY_ADDRESS=0xA1e7F1d7B24dAb55Dc92491e6d9B89F6E925Ad1e`. Or remove the line from `.env`, unset any shell export, and rerun init on CLI 0.0.13 or newer (`pip install -U peaq-os-cli`).
+**Symptom:** `peaqos whoami` shows `Address: not configured` although a key is set
+**Cause:** `.env` has a raw key and a Solana RPC. In that case the CLI does not load the key for `whoami`.
+**Fix:** Nothing is broken. `PEAQOS_SVM_RPC_URL= PEAQOS_SVM_NETWORK= peaqos whoami` shows the address.
 
 **Symptom:** `peaqos whoami` shows `Chain ID: 3338` but you expect testnet
 **Cause:** `PEAQOS_RPC_URL` points at a mainnet endpoint; `PEAQOS_NETWORK` is only a label, the chain ID comes from the RPC.
-**Fix:** Set the agung RPC, `TOKENOMICS_DEPLOYMENT_ID=agung-2026-08-28` and the agung legacy addresses in `.env` (or rerun `peaqos init` for testnet), then `whoami` again.
+**Fix:** Run `unset PEAQOS_DEPLOYMENT_ID PEAQOS_NETWORK PEAQOS_RPC_URL`, because exported values win over the file. Set the agung RPC and `PEAQOS_DEPLOYMENT_ID=agung-dev` in `.env` (or rerun `peaqos init --network testnet --deployment-id agung-dev`), then `whoami` again.
 
 **Symptom:** `Your peaq_os_sdk does not support OWS wallet commands` or similar (exit 3)
 **Cause:** OWS wallet support not installed.
@@ -51,14 +47,14 @@ Generate fresh: `peaqos init` → choose "generate".
 **Symptom:** `peaqos activate` reports an insufficient balance
 **Cause (testnet):** Wallet not yet funded. Gas station is not available on agung testnet.
 **Fix:** Fund via web faucet: https://docs.peaq.xyz/peaqchain/build/getting-started/get-test-tokens
-Then re-run the full `peaqos activate` command (same identity flags, tier and DID document) with `--skip-funding` added.
+Then re-run the preview with `--skip-funding --dry-run`. Activation is not possible on the agung testnet with the current release.
 
 **Cause (mainnet):** The paying wallet has no PEAQ. In self-owned mode that is the configured signer shown by `peaqos whoami`; in machine-owned mode (`--for` + `--machine-key`) it is the machine wallet, and funding the operator does nothing for the activation.
 **Fix:** Transfer PEAQ to the wallet that pays: the `INSUFFICIENT_PEAQ` message names the amount short. Gas Station (`https://depinstation.peaq.xyz`) can fund a fresh machine wallet with gas after 2FA.
 
 **Symptom:** 2FA enrollment fails / QR code doesn't appear
 **Cause:** Gas station unreachable, or `PEAQOS_GAS_STATION_URL` is blank.
-**Fix (testnet):** Don't use gas station on agung. Fund via faucet + `--skip-funding`.
+**Fix (testnet):** Don't use gas station on agung. Fund via faucet and preview with `--skip-funding --dry-run`.
 **Fix (mainnet):** Confirm `PEAQOS_GAS_STATION_URL=https://depinstation.peaq.xyz` in `.env`.
 
 **Symptom:** TOTP code rejected (`INVALID_2FA`)
@@ -80,13 +76,14 @@ Read exit status and `error_code` together. Exit 0 is success or preview; 1 is u
 | `QUOTE_MOVED` | 2 | Preview again and review the changed quote and accepted payment bounds before authorizing a write. |
 | `TX_REVERTED`, `EVENT_MISMATCH`, `ALREADY_ACTIVATED_RACE` | 2 | Inspect receipt and chain state with `machine status`; retain journal evidence before any retry. |
 | `PENDING` | 2 | The transaction may still mine. Rerun the same command in the same directory to reconcile `peaqos.log`, never resubmit or delete the journal. An unreceipted hash blocks resubmission regardless of age. |
-| `TOKENOMICS_NOT_CONFIGURED` | 3 | Set `TOKENOMICS_DEPLOYMENT_ID`. |
-| `DEPLOYMENT_UNKNOWN` | 3 | Use `peaq-mainnet` or `agung-2026-08-28`. |
-| `CHAIN_MISMATCH` | 3 | Match the RPC chain to the deployment. |
+| `DEPLOYMENT_UNKNOWN` | 3 | Use `agung-dev` or `agung-qa` for testnet, `peaq-mainnet` for mainnet. |
+| `DEPLOYMENT_RETIRED` | 3 | The testnet record was replaced. Use `agung-dev` or `agung-qa`. |
+| `CHAIN_MISMATCH` | 3 | RPC and `PEAQOS_DEPLOYMENT_ID` name different networks. Ask which network the user wants. For testnet set `PEAQOS_DEPLOYMENT_ID=agung-dev`; never switch the RPC to mainnet to clear this error. |
+| `activate` or `subscription renew` reverts on `agung-dev` / `agung-qa` | 2 | Expected, even after a successful preview. Activation is not possible on the agung testnet with the current release. Stop; do not retry and do not move to mainnet. |
 | `ADDRESSES_UNSET` | 3 | The network is supported but required contracts are not deployed there. Use a supported deployment. |
 | `PEER_MISMATCH` on `peaq-mainnet` | 3 | SDK older than 0.7.1 has stale peer addresses. Run `pip install -U peaq-os-sdk`. |
-| `RPC_FAILED` with `MachineSubscription.fullMode() could not be read` (the SDK's own code is `READ_FAILED`) | 2 | SDK 0.7.1 and older read `fullMode()`, which mainnet replaced with `isEconomicAuthority()` on 2026-09-15 (CORE-777). The RPC is fine. Run `pip install -U peaq-os-cli peaq-os-sdk` (CLI 0.0.10 with SDK 0.8.0 reads `isEconomicAuthority()` and never shows this message); agung is not upgraded and still activates on 0.7.x. |
-| `NOT_ECONOMIC_AUTHORITY` (SDK code; CLI 0.0.9 has no row for it and reports `ACTIVATION_FAILED` at exit 2, CLI 0.0.10 maps it to exit 3 with `TOKENOMICS_DEPLOYMENT_ID` guidance) | 2 or 3 | The selected deployment's `MachineSubscription` is not the economic authority, so it cannot activate or fund a subscription. Use a peaq deployment (`peaq-mainnet`, `agung-2026-08-28`); changing the RPC does not help. Replaces `NOT_FULL_MODE`, which no longer occurs. |
+| `RPC_FAILED` with `MachineSubscription.fullMode() could not be read` (the SDK's own code is `READ_FAILED`) | 2 | SDK 0.7.1 and older read `fullMode()`, which mainnet replaced with `isEconomicAuthority()` on 2026-09-15 (CORE-777). The RPC is fine. Run `pip install -U peaq-os-cli peaq-os-sdk` (CLI 0.0.10 with SDK 0.8.0 reads `isEconomicAuthority()` and never shows this message). |
+| `NOT_ECONOMIC_AUTHORITY` (SDK code; CLI 0.0.9 has no row for it and reports `ACTIVATION_FAILED` at exit 2, CLI 0.0.10 maps it to exit 3 with `PEAQOS_DEPLOYMENT_ID` guidance) | 2 or 3 | The selected deployment's `MachineSubscription` is not the economic authority, so it cannot activate or fund a subscription. For a mainnet user set `PEAQOS_DEPLOYMENT_ID=peaq-mainnet`; for a testnet user stop. Changing the RPC does not help. Replaces `NOT_FULL_MODE`, which no longer occurs. |
 | `TECHNICALLY_PAUSED` | 2 | A protocol technical pause (global or for this machine) blocks activation and renewal; on a Solana onboarding it means the suite's upgrade lock is set, either as a refusal before signing or on a transaction that landed and failed (check `phases[]` and the references before saying nothing was spent); rerun once `--dry-run` shows the lock released. The SDK reads both flags before its first approval; a pause that starts after an approval confirmed (renewal, USDT activation) still ends here, with the approval gas spent and the allowance left in place. Read the reported transactions before saying nothing was spent. Wait for the pause to clear, then preview again. Same code and exit on `activate` and `machine subscription renew`. |
 | `SUBSCRIPTION_NOT_ELIGIBLE` | 1 | Event submission for a Solana-homed machine: the `SubscriptionTerminal` account is absent or not Active/Grace, so the event is refused before any write (CLI 0.0.10, reader `terminal`). Inspect with `peaqos machine status <decimal-id> --json`: an active peaq subscription with an absent terminal is waiting for the node's status commit, wait and retry; an inactive one needs renewal, or an unfinished onboarding resumed (Phase 11). |
 
@@ -113,7 +110,7 @@ Machine writes reconcile the recorded action before previewing or submitting. Do
 **Fix:** Use a timestamp at or before now. `date +%s` gives current Unix time.
 
 **Symptom:** Event rejected after 2.0 activation.
-**Fix:** Confirm activation with `machine status`, then check `EVENT_REGISTRY_ADDRESS`: 2.0 machines write to `0xA1e7F1d7B24dAb55Dc92491e6d9B89F6E925Ad1e` on mainnet, 1.0 machines to `0x43c6AF2E14dc1327dc3cc6c7117D1CD72fffEcbA`; both accept the call, so a write to the wrong one lands there without an error. The signer must be the machine's owner or operator. Preserve the actual error; do not infer that activation failed.
+**Fix:** Confirm activation with `machine status`, then check the deployment in `peaqos whoami`: events go to that deployment's EventRegistry. The signer must be the machine's owner or operator. Preserve the actual error; do not infer that activation failed.
 
 **Symptom:** Exit 1: rate limit reached for machine (`RateLimitExceeded` in an SDK integration)
 **Cause:** The SDK's local operational limits (`rate_limit_max_events` / `rate_limit_window_seconds` on the client config) are set; they are 0 (off) by default and the CLI does not set them, so this comes from a custom SDK configuration, not from the chain.
@@ -129,9 +126,8 @@ Machine writes reconcile the recorded action before previewing or submitting. Do
 
 | Symptom | Exit | Action |
 |---------|------|--------|
-| DID rejected for deployment mode | 1 | With `TOKENOMICS_DEPLOYMENT_ID`, use `did:peaq:<decimal machine id>` (reads go to the host in the installed SDK's deployment record: `mcr.peaq.xyz` with `peaq-os-sdk` 0.10.0 or newer, `mcr-20.peaq.xyz` with 0.7.0 to 0.9.0, which serves the same Tokenomics 2.0 API). Without it the CLI expects `did:peaq:0x<address>` and reads the host in `PEAQOS_MCR_API_URL`, but address-DID reads are no longer served: set the variable and use the decimal DID. `show operator machines` always takes an address DID. |
-| Missing private key or legacy address | 3 | On CLI 0.0.9 `qualify mcr` and `show` build the full SDK client: supply `PEAQOS_PRIVATE_KEY` or `PEAQOS_OWS_WALLET` plus all six legacy addresses in `.env`. The Solana release reads MCR over HTTP only and never raises this for these commands. |
-| `CONFIG_ERROR` (`The SDK rejected the selected MCR deployment`) on `agung-2026-08-28` | 3 | Agung has no paired MCR, so `qualify mcr`, `show` and `monetize status` cannot run there and no config change fixes it. Use `machine status <decimal-id> --json` for chain state; MCR reads run on `peaq-mainnet`. |
+| Machine DID rejected | 1 | Use `did:peaq:<decimal machine id>`. `show operator machines` always takes an address DID. |
+| `CONFIG_ERROR` on `agung-dev` or `agung-qa` | 3 | Agung has no paired MCR, so `qualify mcr`, `show` and `monetize status` cannot run there and no config change fixes it; do not switch a testnet user to mainnet for it. Use `machine status <decimal-id> --json` for chain state; MCR reads run on `peaq-mainnet`. |
 | `SERVICE_UNAVAILABLE` | 2 | MCR or its operator index is unavailable or syncing. Retry later. `show machine` also reads MCR; use `machine status <decimal-id> --json` for independent chain state. |
 | Machine not found | 2 | Confirm ID and deployment, then inspect chain state. An indexer delay is possible but is not proof of a successful activation. |
 | Score is 0 or Provisioned | 0 | Inspect submitted event receipts and allow indexing time. Do not promise a score change or exact indexing delay. |
@@ -167,7 +163,7 @@ A refusal before signing says so (`Nothing was signed`). For anything that stopp
 | `OPERATOR_BOUND_ELSEWHERE` (exit 2) | The owner wallet is registered to another peaq operator. Use that operator wallet, or a new owner wallet. |
 | `STATE_MISMATCH` with `Select the accepted phase's wallet` | Wrong wallet for the stage; nothing was submitted. Registration takes the operator wallet, every Solana write the owner wallet. |
 | `RPC_RATE_LIMITED`, `RPC_FAILED` naming `-32016` (exit 2) | An endpoint kept answering 429, or a lagging Solana server, after the SDK's retries. The failed read signs nothing, but earlier stages of the run may have: check `phases[]`. Rerun, or switch to a provider endpoint. |
-| `ADDRESSES_UNSET` with `sdk_code` `DEPLOYMENT_UNAVAILABLE` (exit 3) | The installed SDK's deployment record does not match the deployed programs. Upgrade with `pip install -U 'peaq-os-cli[solana,ows]'`; keep `TOKENOMICS_DEPLOYMENT_ID=peaq-mainnet` (the generic message suggests unsetting it, which does not apply to Solana). |
+| `ADDRESSES_UNSET` with `sdk_code` `DEPLOYMENT_UNAVAILABLE` (exit 3) | The installed SDK's deployment record does not match the deployed programs. Upgrade with `pip install -U 'peaq-os-cli[solana,ows]'`; keep `PEAQOS_DEPLOYMENT_ID=peaq-mainnet` (the generic message suggests unsetting it, which does not apply to Solana). |
 | Changed input, signer or account conflict | Restore the original argument set and DID document. Never bypass conflicts by erasing the journal. |
 | `machine history` names an unread source (exit 2) | The rows shown are exact; a read timed out. Rerun it. |
 | `MACHINE_HOMED_ELSEWHERE` | For a supported Solana home, configure both SVM settings for the ID-only status fallback. During a Verify read, configure nothing: treat the machine as Solana-homed per Phase 12. |
@@ -259,9 +255,9 @@ If you must use ≤ 0.0.3 for some reason, install Cairo + pkg-config first: `br
 **Cause:** The key used to sign the identity challenge does not match any controller address registered for the DID.
 **Fix:** Use `--identity-key-file` with the correct DID controller key, not a machine key or a different operator key. Verify the DID's controller addresses with `peaqos show machine <did>`.
 
-**Symptom:** Exit 1: `--identity-signature-file and --identity-key-file are mutually exclusive`
-**Cause:** Both signing flags were passed.
-**Fix:** Use one or the other: `--identity-key-file` for automatic signing, `--identity-signature-file` for a pre-computed signature.
+**Symptom:** Exit 1: `--identity-signature-file is no longer supported`
+**Cause:** Every run gets a fresh challenge, so a signature made before it cannot match.
+**Fix:** Use `--identity-key-file` or an active OWS wallet, or paste the signature at the prompt.
 
 **Symptom:** Exit 2: `MACHINE_IDENTITY_EXISTS`
 **Cause:** The machine has already been registered in the Market.
@@ -271,23 +267,19 @@ If you must use ≤ 0.0.3 for some reason, install Cairo + pkg-config first: `br
 
 ## Phase: Scale: Agent Pairing (exit 1 or 2)
 
-**Symptom:** Exit 1: `--agent-signature-file is required in --json mode`
-**Cause:** `--json` flag used without providing a pre-signed signature file.
-**Fix:** Either remove `--json` (interactive mode will prompt for the signature), or pass `--agent-signature-file ./agent.sig`.
+**Symptom:** Exit 1: `--agent-signature-file is no longer supported`, or `--agent-key-file or --agent-wallet is required in --json mode`
+**Cause:** Every run gets a fresh challenge, so the agent must sign during the run.
+**Fix:** Pass `--agent-key-file` or `--agent-wallet`, or drop `--json` and paste the signature at the prompt.
 
 **Symptom:** Exit 2: the pairing proof is rejected (for `scale machine onboard` the code is `MACHINE_IDENTITY_PROOF_INVALID`)
-**Cause:** The EIP-191 signature provided by the agent does not match the challenge message.
+**Cause:** The signature does not match the challenge message, or has the wrong type: EIP-191 for an EVM key, base58 Ed25519 for a Solana key.
 **Fix:** Ensure the agent signed the exact challenge message string (including whitespace). The message is displayed during the pairing flow: relay it to the agent exactly as shown.
 
 **Symptom:** Pairing token lost / not saved
 **Cause:** The token was displayed once and the window was closed or cleared.
-**Fix:** The token cannot be recovered. Revoke the existing pairing and create a new one:
+**Fix:** The token cannot be recovered. Get a new one for the same pairing, with the pairing ID from the `agent pair` output:
 ```bash
-# List pairings to find the pairing ID
-peaqos scale machine list
-
-# Create a fresh pairing
-peaqos scale agent pair --machine-id <id> ...
+peaqos scale agent refresh <pairing-id> --machine-id <id> --agent-address <address> --agent-provider <provider> --agent-role <role>
 ```
 
 ---
@@ -300,11 +292,11 @@ peaqos scale agent pair --machine-id <id> ...
 
 **Symptom:** Exit 2: `AGENT_AUTH_INVALID` / `pairing token invalid` (`AUTH_REQUIRED` means the platform API key is missing, not the pairing token)
 **Cause:** The pairing token in `--pairing-token-file` is expired, revoked, or for a different machine.
-**Fix:** Verify the token file contains the correct token for this machine. If expired, create a fresh pairing:
+**Fix:** Verify the token file contains the correct token for this machine. If expired, get a new token for the same pairing:
 ```bash
-peaqos scale agent pair --machine-id <id> ...
+peaqos scale agent refresh <pairing-id> --machine-id <id> --agent-address <address> --agent-provider <provider> --agent-role <role>
 ```
-The CLI has no session-refresh subcommand; re-running `agent pair` is the CLI path. From code, rotate the session with `client.orchestration.createAgentPairingSession(...)` (JS) or `create_agent_pairing_session` (Python), signing a fresh challenge.
+If the pairing was revoked, create a new one with `peaqos scale agent pair`.
 
 **Symptom:** `peaqos scale` returns `Error: No such command 'scale'` or similar
 **Cause:** The installed `peaq-os-cli` predates the Scale command group.

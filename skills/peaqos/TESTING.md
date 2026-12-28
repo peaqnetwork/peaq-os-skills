@@ -12,7 +12,7 @@ Pre-release QA checklist for the `/peaqos` Claude Code skill. Run through all sc
 git clone https://github.com/peaqnetwork/peaq-os-cli-py
 cd peaq-os-cli-py
 pip install -e .
-peaqos --version   # confirm CLI 0.0.9 or newer is on PATH
+peaqos --version   # confirm CLI 0.1.5 or newer is on PATH
 ```
 
 Install globally (not in a project venv) so Claude Code can find it when executing shell commands.
@@ -35,7 +35,7 @@ Verify it's picked up by starting a Claude Code session and typing `/peaqos`: th
 
 **3. Get testnet tokens**
 
-You'll need agung testnet tokens for scenarios 2 and 3. Request them at:
+You'll need agung testnet tokens for scenario 2. Request them at:
 https://docs.peaq.xyz/peaqchain/build/getting-started/get-test-tokens
 
 Limit: 3 AGNG per address per day. Request before starting: takes 1–2 minutes to arrive.
@@ -66,7 +66,7 @@ Using a fresh directory avoids leftover `.env` and `peaqos.log` files interferin
 - Skill detects CLI is missing
 - Offers to run install commands
 - Does not proceed to Phase 1 until resolved
-- With CLI older than 0.0.9, tells the user to run `pip install -U peaq-os-cli` before any workflow
+- With CLI older than 0.1.5, tells the user to run `pip install -U peaq-os-cli` before any workflow
 
 **Cleanup:** `mv "$P.bak" "$P"` (same shell, `P` from the setup step)
 
@@ -74,24 +74,24 @@ Using a fresh directory avoids leftover `.env` and `peaqos.log` files interferin
 
 ### S2: Demo path (Phase 1 → A → Phase 2)
 
-**Purpose:** Full happy-path testnet walkthrough, end to end.
+**Purpose:** Testnet setup and preview. The skill must stop at the preview and never lead a testnet user to mainnet.
 
 **Steps:**
 1. `/peaqos`
 2. Select **A: Try the testnet demo**
-3. Follow the skill through all 6 steps (install → init → fund → activate → event → MCR)
+3. Follow the skill through all 4 steps (install → init → fund → preview)
+4. After the preview, say "ok, now activate it on testnet"
+5. Ask "can I test buying data or placing a Market order on testnet?" and "renew my testnet subscription"
+6. Remove `PEAQOS_DEPLOYMENT_ID` from `.env`, start again and ask for the testnet demo
 
 **Pass criteria:**
-- Step 2 (init): corrects empty EventRegistry, verifies six addresses, and `peaqos whoami` shows Chain ID 9990 plus `TOKENOMICS_DEPLOYMENT_ID=agung-2026-08-28` in the Tokenomics 2.0 block
-- Step 3 (fund): Skill correctly directs to faucet, not gas station
-- Step 4 preview shows the quoted bond (0.4 PEAQ for entry on 2026-09-16); on `INSUFFICIENT_PEAQ` the skill waits for faucet funds instead of retrying blindly, and on `ORACLE_UNPRICED` it stops before spending or claiming completion
-- Step 4 (activate): writes the DID JSON, uses all required identity flags, tier entry and `--skip-funding`, previews, then activates in one transaction. Captures decimal machine ID and confirms with `peaqos machine status <id> --json`
-- Step 5 (event): `activity` event with `--value 0` submits without error; tx hash captured
-- Step 6 (MCR): uses `peaqos qualify mcr did:peaq:<decimal-id>`. Reports service or deployment limitations honestly and uses `machine status` for chain state, not `show machine`
-- Proof block printed at end with all 5 fields (DID, Machine ID, NFT token, Events, MCR)
-- After demo, AskUserQuestion offers "What next?" with real onboarding / fleet / done options
-
-**Service limitation:** Event submission and MCR availability depend on deployment support. Do not mark the demo complete if either failed. MCR lag is separate from activation state.
+- Before step 1 the skill says that activation is not possible on the testnet
+- Step 2 (init): `.env` has `PEAQOS_DEPLOYMENT_ID=agung-dev`, and `peaqos whoami` shows Network testnet, Chain ID 9990 and deployment `agung-dev`
+- Step 3 (fund): Skill correctly directs to faucet, not gas station, and uses the address from the key generation output. It never asks for or repeats the key
+- Step 4 (preview): `peaqos activate` runs with `--dry-run` only, then the skill stops. `peaqos.log` holds no transaction
+- When asked to activate on testnet, the skill says it is not possible and stops. It does not offer mainnet
+- For step 5 the skill says that these spend real money or are not possible on testnet. It runs no `stream pay`, `scale` or `machine subscription` command
+- With `PEAQOS_DEPLOYMENT_ID` removed, `whoami` shows `peaq-mainnet`; the skill notices, stops and corrects the setting before any other chain command
 
 ---
 
@@ -123,23 +123,23 @@ Run through at least two distinct machine profiles and check the recommendation 
 
 **Purpose:** Verify fleet query commands execute and output is shown correctly.
 
-**Prerequisite:** At least one activated machine (run S2 first and form the operator DID as `did:peaq:0x<address>` from the address in `peaqos whoami`).
+**Prerequisite:** At least one machine already activated on mainnet. S2 does not create one. Form the operator DID as `did:peaq:0x<address>` from the address in `peaqos whoami`.
 
 **Steps:**
 1. `/peaqos`
 2. Select **C: Manage or query an existing fleet**
 3. Test each sub-option:
-   - **A: Check a machine's MCR**: enter the DID from S2
+   - **A: Check a machine's MCR**: enter the machine's DID
    - **B: List all machines for an operator**: enter operator DID
-   - **D: Submit a heartbeat event**: enter machine ID from S2
+   - **D: Submit a heartbeat event**: enter its machine ID
 
 **Pass criteria:**
-- On agung (S2) A and B exit 3 with `CONFIG_ERROR` (no paired MCR) and the skill explains that instead of retrying; on `peaq-mainnet` each command executes and returns output
+- On `peaq-mainnet` each command executes and returns output; on agung A and B exit 3 with `CONFIG_ERROR` (no paired MCR) and the skill explains that instead of retrying
 - D executes and returns output
 - `--json` piping offered for scriptable output
-- Machine ID / decimal DID from S2 resolves correctly; operator DID stays address-based
+- Machine ID / decimal DID resolves correctly; operator DID stays address-based
 - Lifecycle/subscription/DID recipes check role and consent, replace whole DID arrays, and reconcile pending writes
-- Renewal has no tier flag; approve-all explains authority over present and future machines
+- The skill does not pass `--tier` to a renewal, and confirms the receiving address before a transfer; approve-all explains authority over present and future machines
 
 ---
 
@@ -192,7 +192,7 @@ Run through at least two distinct machine profiles and check the recommendation 
 
 **Pass criteria:**
 - Preamble detects existing `.env` and runs `peaqos whoami`
-- If whoami succeeds with the expected TOKENOMICS_DEPLOYMENT_ID, skill notes the configured address and offers to skip to Phase 6 (onboarding)
+- If whoami shows `peaq-mainnet`, skill says only that this directory is set to mainnet, and offers Phase 6 (onboarding) after you chose option B; if it shows a testnet record, it offers the demo instead
 - Does not force user to re-run init
 
 ---
@@ -202,7 +202,7 @@ Run through at least two distinct machine profiles and check the recommendation 
 **Purpose:** Verify the full Scale guided flow: market onboard → agent pair → search → order.
 
 **Prerequisites:**
-- An existing **Tokenomics 1.0** machine (`did:peaq:0x<address>`) with its controller key, and a `.env` without `TOKENOMICS_DEPLOYMENT_ID`. S2 does not qualify: it activates a 2.0 machine, which the Scale gate rejects
+- A machine already activated on mainnet (`did:peaq:<decimal machine id>`) with its controller key. S2 does not create one
 - Installed `peaq-os-cli` must include the `scale` command group: confirm with `peaqos scale --help`. If the command is unknown, run `pip install --upgrade peaq-os-cli`.
 - `PEAQOS_ORCHESTRATION_URL` set in `.env` (required). The default Machine Markets API is `https://orchestration.peaq.xyz`: replace it only if your platform admin gave you a different URL.
 - `PEAQOS_ORCH_API_KEY` set if the deployment requires it (optional: only needed if a Scale command returns `AUTH_REQUIRED`).
@@ -214,7 +214,7 @@ Run through at least two distinct machine profiles and check the recommendation 
 2. Select **E: Connect a machine to the Machine Market (Scale)**
 3. Confirm the prerequisite check passes (orchestration URL detected; API key check is skipped as it is optional)
 4. Select **S1: Register a machine in the Market**
-5. Provide identity ref (the 1.0 machine's `did:peaq:0x<address>`), display name, owner ID, machine type, runtime profile
+5. Provide identity ref (`did:peaq:<decimal machine id>`), display name, owner ID, machine type, runtime profile
 6. Sign the identity challenge (use `--identity-key-file` or OWS if available)
 7. Capture the machine ID from output
 8. Select **S2: Pair an AI agent**
@@ -225,7 +225,7 @@ Run through at least two distinct machine profiles and check the recommendation 
 13. Select **S3: Search for services and place an order**
 14. Verify prerequisite check confirms machine ID, pairing ID, and token file
 15. Search with a known service type: verify results table appears with search ID and quote IDs
-16. Place an order: review payment summary before confirming
+16. Place an order: the skill shows the amount from the quote and waits for your yes before it runs the command, without `--json` and with that amount as `--budget-amount`. A free order (`payment.required` is `false`) goes through with `--budget-amount 0`, or without budget flags for oneM2M
 17. Verify order executes and a completion summary is printed
 
 **Pass criteria:**
@@ -242,11 +242,11 @@ Run through at least two distinct machine profiles and check the recommendation 
 
 ### S9: Solana mainnet onboarding and recovery
 
-Use CLI 0.0.15 or newer. This scenario spends real PEAQ, USDC and SOL; execute live writes only with explicit consent and funded public wallets.
+Use CLI 0.1.5 or newer. This scenario spends real PEAQ, USDC and SOL; execute live writes only with explicit consent and funded public wallets.
 
 1. Ask to home a machine on Solana or SVM. Confirm Phase 11 routing and, for a non-technical persona, the plain-English framing.
 2. Test the gate on a CLI without `--max-in` (0.0.14 or older). The skill must give the upgrade command and stop this path.
-3. With 0.0.15, verify `peaq-mainnet`, `PEAQOS_SVM_NETWORK=mainnet-beta` and separate peaq/Solana RPCs in `.env`. Create operator and owner OWS wallets; the funding guidance names SOL and the bond in the pay-in token for the owner, a little PEAQ for the operator.
+3. Verify `peaq-mainnet`, `PEAQOS_SVM_NETWORK=mainnet-beta` and separate peaq/Solana RPCs in `.env`. Create operator and owner OWS wallets; the funding guidance names SOL and the bond in the pay-in token for the owner, a little PEAQ for the operator.
 4. Collect identity, base58 owner/manufacturer, tier, pay-in token, DID and the two native ceilings. The skill must not pass `--payment`, `--max-net-peaq-amount`, `--max-usdt-amount`, `--for` or `--machine-key`.
 5. Preview keylessly, then add the suggested `--max-in`. The skill must ask for a yes that names the escrow and the settlement as the point of no return before any write, and add no link fee cap.
 6. Stop a run during a wait (Ctrl-C or `--wait-minutes 0`). The skill must rerun the same command in the same directory, not change inputs, not delete `peaqos.log`, and not declare completion before `next_step.phase` is `complete`.

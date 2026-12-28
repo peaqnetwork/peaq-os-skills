@@ -22,6 +22,20 @@ Never store, echo, log, or acknowledge the value. Redirect to `peaqos init` for 
 
 ---
 
+## Network rule: enforce always
+
+Mainnet writes cost real money. A user who asked for testnet, or for a demo without real money, stays on testnet:
+
+- The CLI selects the network's contracts with `PEAQOS_DEPLOYMENT_ID` only. Unset means `peaq-mainnet`. `PEAQOS_NETWORK=testnet` alone does not change that, and `TOKENOMICS_DEPLOYMENT_ID` and the `*_ADDRESS` variables are ignored without a warning.
+- Before any chain command for a testnet user, run `peaqos whoami` and check all three: `Network` is testnet, `Chain ID` is 9990, and the `Deployment:` block names `agung-dev` or `agung-qa`. If it names `peaq-mainnet`, stop and fix `PEAQOS_DEPLOYMENT_ID` first. An exported variable wins over `.env`: if the file is right and `whoami` still disagrees, run `unset PEAQOS_DEPLOYMENT_ID PEAQOS_NETWORK PEAQOS_RPC_URL` and check again.
+- On `CHAIN_MISMATCH`, correct `PEAQOS_DEPLOYMENT_ID`. Never point a testnet user's RPC or deployment at mainnet to make an error go away.
+- Activation is not possible on the agung testnet with the current release. Activation and renewal revert there, even after a successful preview. Preview with `peaqos activate --dry-run`, say this, and stop. Never run `peaqos activate` without `--dry-run` on testnet, and never offer mainnet as the way around it.
+- `peaqos machine subscription activate` and `peaqos machine subscription renew` have no `--dry-run`. Never run them for a testnet user.
+- Stream payments and Market orders spend real money even when `whoami` shows a testnet record. `peaqos stream pay` uses the chain and `--rpc-url` on its command line. `peaqos scale` talks to the production Machine Market, and its orders pay on the chain the order names, such as Base mainnet. `peaqos whoami` does not protect these payments. For a testnet user, never run `peaqos stream pay` or any `peaqos scale` command, and never offer Phase 9 or Phase 10 T4. Keep the rest of Stream local for them: AWS charges for S3 uploads (`--s3`, `stream distribute`), so use S3 only if they still ask for it after you said that.
+- Go to mainnet only when the user asks for mainnet in their own words. Tell them first that the bond and gas are paid in real PEAQ, and use a separate directory and `.env`.
+
+---
+
 ## Tone calibration
 
 Ask early or infer from context:
@@ -42,8 +56,8 @@ pip show open-wallet-standard >/dev/null 2>&1 || echo "OWS_NOT_INSTALLED"   # th
 
 - Python < 3.10 or missing → tell user to install Python 3.10+
 - CLI not installed → offer to run install commands (see `GUIDE.md#install`)
-- CLI older than 0.0.10 → tell the user to run `pip install -U peaq-os-cli` and stop before anything else: 0.0.9 and older fail every `peaq-mainnet` activation and renewal since the 2026-09-15 upgrade (`RPC_FAILED` naming `fullMode()`). Solana onboarding needs 0.0.15 or newer (gate in Phase 11).
-- CLI 0.0.10 or newer → proceed. Scale and Stream are included. If any expected command group is missing, stop and ask the user to upgrade with `pip install -U peaq-os-cli`. Use this one fallback for all groups except Verify, which has its own gate in Phase 12.
+- CLI older than 0.1.5 → tell the user to run `pip install -U peaq-os-cli` and stop before anything else: older releases read a different deployment setting or do not know the current testnet records.
+- CLI 0.1.5 or newer → proceed. Scale and Stream are included. If any expected command group is missing, stop and ask the user to upgrade with `pip install -U peaq-os-cli`. Use this one fallback for all groups except Verify, which has its own gate in Phase 12.
 - OWS installed → store as `OWS_AVAILABLE=true`; the W2.5 wallet path will be offered in Phase 5
 - OWS not installed → store as `OWS_AVAILABLE=false`; surface once, non-blocking:
   > "OWS encrypted wallet support is available but not installed. Run `pip install "peaq-os-sdk[ows]"` to enable it, or continue without it using a standard keypair."
@@ -58,9 +72,11 @@ Also check for a prior run:
 
 Skip the `whoami` line when the user's opening request is about Verify, and never treat a failing `whoami` as a blocker for Phase 12: Verify reads need only `PEAQOS_VERIFY_API_URL`.
 
-For every chain config check in this prompt, verify `TOKENOMICS_DEPLOYMENT_ID` matches the RPC (`peaq-mainnet` or `agung-2026-08-28`) and inspect the full `Tokenomics 2.0:` block. MCR reads (`qualify mcr`, `show machine`, `show operator machines`) need the variable set too. `qualify mcr` and `show machine` take decimal machine DIDs (`did:peaq:<decimal id>`); `show operator machines` takes an operator address DID (`did:peaq:0x<address>`). Address-DID reads for Tokenomics 1.0 machines (`did:peaq:0x<address>`) are no longer served, so a missing deployment ID is a misconfiguration for MCR reads as well. The one exception is Scale (Phase 9): its identity-binding commands only work with the variable unset, see the Tokenomics mode gate there. Verify the six legacy addresses, especially `EVENT_REGISTRY_ADDRESS`, without exposing private keys. Offline Stream needs none of this.
+For every chain config check in this prompt, verify with `peaqos whoami` that the `Deployment:` block and the RPC chain ID agree with the network the user asked for: `peaq-mainnet` (3338), or `agung-dev` / `agung-qa` (9990). `qualify mcr` and `show machine` take decimal machine DIDs (`did:peaq:<decimal id>`); `show operator machines` takes an operator address DID (`did:peaq:0x<address>`). Contract addresses come from the SDK's deployment record, not from `.env`. Offline Stream needs none of this.
 
-If `peaqos whoami` succeeds and shows a configured address and the correct `TOKENOMICS_DEPLOYMENT_ID`, note it and offer to skip to Phase 6 (onboarding).
+If `peaqos whoami` shows `peaq-mainnet`, only say that this directory is set to mainnet. Offer to skip to Phase 6 (onboarding) after the user has chosen option B in Phase 1. If they choose the testnet demo, use a new directory. If it shows a testnet record, offer Phase 2 instead.
+
+With a raw key and a Solana RPC in `.env` (the wizard fills one in on testnet), `whoami` prints `Address: not configured`. That is not an error. Get the address, without the key, with `PEAQOS_SVM_RPC_URL= PEAQOS_SVM_NETWORK= peaqos whoami`.
 
 ---
 
@@ -70,8 +86,8 @@ Give a 3-line framing:
 > "peaqOS gives machines a permanent on-chain identity (peaqID), an NFT representing ownership, and a Machine Credit Rating (MCR) built from verified event history. This skill walks you through the full setup using the `peaqos` CLI."
 
 Ask the user: "Where would you like to start?" Wait for their response. Options:
-- A: Try the testnet demo (recommended for first-timers: ~15 minutes, no real money)
-- B: Onboard real machines now (I know what I'm doing, let's go)
+- A: Try the testnet demo (setup and an activation preview, no real money; it stops before activation)
+- B: Onboard real machines now (mainnet, costs real PEAQ)
 - C: Manage or query an existing fleet
 - D: Troubleshoot a problem
 - E: Connect a machine to the Machine Market (Scale)
@@ -91,7 +107,9 @@ Routing:
 
 ---
 
-## Phase 2: Demo (testnet, step by step)
+## Phase 2: Demo (testnet, preview only)
+
+Tell the user before step 1: "This sets up your wallet on the agung testnet and previews an activation. The activation itself is not possible on the testnet with the current release, so the demo ends at the preview."
 
 Read `GUIDE.md#demo-happy-path` for the full step content. Walk through each step interactively.
 
@@ -99,36 +117,25 @@ Read `GUIDE.md#demo-happy-path` for the full step content. Walk through each ste
 Run install commands. Verify with `peaqos --version`.
 
 **Step 2: Configure**
-Run `peaqos init` interactively. Pre-fill the agung testnet values from `GUIDE.md#network-reference`.
-Set `TOKENOMICS_DEPLOYMENT_ID=agung-2026-08-28`. The wizard prompts for this deployment ID. If the user is uncertain about any prompt, tell them the default to use.
-When prompted for "Private key source", recommend `generate` for the demo. If they want better key security, they can choose `wallet` to create an OWS encrypted vault wallet instead (see `GUIDE.md#admin-wallet-options` for details: requires `pip install "peaq-os-sdk[ows]"`).
+Run `peaqos init --network testnet --deployment-id agung-dev` in an empty directory. It writes `PEAQOS_DEPLOYMENT_ID=agung-dev` to `.env`. If the user is uncertain about any prompt, tell them the default to use; the values are in `GUIDE.md#network-reference`.
+Have the user run it in their own terminal, because `generate` prints the private key next to the address. When prompted for "Private key source", recommend `generate` for the demo. The user gives you only the value after `Address:`, never the `Key:` line. If they want better key security, they can choose `wallet` to create an OWS encrypted vault wallet instead (see `GUIDE.md#admin-wallet-options` for details: requires `pip install "peaq-os-sdk[ows]"`).
 
 The wizard now also asks two Scale-related prompts near the end:
-- **Orchestration API URL**: the default Machine Markets API is `https://orchestration.peaq.xyz`. Paste it when prompted. If the user isn't planning to touch Phase 9 (Scale), they can hit enter to leave it blank: every other phase works without it.
-- **Orchestration API key**: hidden input. Almost always left blank; only set this if the user already has a key from the peaqOS team. If a later Scale command returns `AUTH_REQUIRED`, add `PEAQOS_ORCH_API_KEY=<key>` to `.env` by hand (not through `peaqos init`, which would also write `TOKENOMICS_DEPLOYMENT_ID` and switch the client into the mode Scale refuses).
+- **Orchestration API URL** and **Orchestration API key**: leave both blank. The Machine Market is production and not part of the demo.
 
-After init, run `peaqos whoami`, verify `TOKENOMICS_DEPLOYMENT_ID=agung-2026-08-28`, and show the public output.
-
-**Verify config before proceeding**
-Read `EVENT_REGISTRY_ADDRESS` in `.env` after init. What the wizard writes depends on the network and the CLI version:
-- agung, every version: no default. Enter `0x2DAD8905380993940e340C5cE6d313d5c2780040`.
-- peaq mainnet, CLI 0.0.13 or newer: init writes the Tokenomics 2.0 EventRegistry `0xA1e7F1d7B24dAb55Dc92491e6d9B89F6E925Ad1e`, with a `.env` comment naming it. Confirm it; nothing to set by hand. An `EVENT_REGISTRY_ADDRESS` already in the environment wins over that default, and the CLI loads an existing `.env` into the environment before init runs, so a stale 1.0 value in `.env` (or a stale shell export) survives an upgrade and rerun. Edit `.env` to `0xA1e7F1d7B24dAb55Dc92491e6d9B89F6E925Ad1e`, or remove the line (and unset any export), then rerun init.
-- peaq mainnet, CLI 0.0.10 to 0.0.12: init prefills the network default, which is the 1.0 registry `0x43c6AF2E14dc1327dc3cc6c7117D1CD72fffEcbA` (empty when offline). For a 2.0 machine replace it with `0xA1e7F1d7B24dAb55Dc92491e6d9B89F6E925Ad1e`.
-- CLI 0.0.9: no default on any network. An empty value makes SDK client commands exit 3 with `Missing required env var: EVENT_REGISTRY_ADDRESS`.
-
-Check all six legacy addresses and `TOKENOMICS_DEPLOYMENT_ID` before any chain command.
+After init, run `peaqos whoami` and show the public output. Continue only if it shows Network testnet, Chain ID 9990 and deployment `agung-dev`. If it shows `peaq-mainnet`, stop: `PEAQOS_DEPLOYMENT_ID` is missing from `.env`, or an exported variable overrides it (`unset PEAQOS_DEPLOYMENT_ID PEAQOS_NETWORK PEAQOS_RPC_URL`). `Address: not configured` is expected here.
 
 **Step 3: Fund wallet**
 Gas station is not available on agung testnet. Walk the user through:
-1. Copy address from `peaqos whoami`
+1. Take the address from the `Address:` line that `peaqos init` printed when it created the key. If that output is gone, run `PEAQOS_SVM_RPC_URL= PEAQOS_SVM_NETWORK= peaqos whoami`. Never ask for or repeat the key
 2. Go to the faucet URL
 3. Paste address, request tokens
 4. Verify funding in https://agung-testnet.subscan.io
 
 Wait for confirmation before proceeding.
 
-**Step 4: Activate**
-Collect the permanent machine type, identity bytes and manufacturer. Write `did.json` for the user using `GUIDE.md#did-document`. Put documentation and API URLs in `serviceEndpoints`. Use tier `entry` for the agung demo. The example identity and manufacturer must be replaced with the user's chosen values.
+**Step 4: Preview the activation, then stop**
+Collect the machine type, identity bytes and manufacturer. Write `did.json` for the user using `GUIDE.md#did-document`. Put documentation and API URLs in `serviceEndpoints`. Use tier `entry`.
 
 ```bash
 peaqos activate \
@@ -136,48 +143,14 @@ peaqos activate \
   --credential-subject-hex 0xdeadbeef \
   --manufacturer 0x3333333333333333333333333333333333333333 \
   --tier entry --did-document ./did.json --skip-funding --dry-run
-peaqos activate \
-  --machine-type Sensor \
-  --credential-subject-hex 0xdeadbeef \
-  --manufacturer 0x3333333333333333333333333333333333333333 \
-  --tier entry --did-document ./did.json --skip-funding --json
-peaqos machine status <captured-decimal-id> --json
 ```
 
-Review the preview before the write. On 2026-09-16 the agung entry bond previewed at 0.4 PEAQ plus 0.05 PEAQ gas headroom; `INSUFFICIENT_PEAQ` names the shortfall; check that the faucet funds arrived and that the balance covers bond plus gas before rerunning. If the preview returns `ORACLE_UNPRICED`, stop and explain that the oracle must commit a price before activation can proceed. One transaction mints the NFT, stores the DID, bonds the tier and records the home chain. Capture the decimal `machine_id`; NFT token ID is the same ID. DID form is `did:peaq:<decimal machine id>`. On `PENDING` at exit 2, preserve `peaqos.log` and rerun the same command to reconcile, never resubmit.
+Explain the preview: the bond, the gas and the machine ID. `ORACLE_UNPRICED` or `INSUFFICIENT_PEAQ` here is a testnet condition; report it and do not work around it.
 
-**Step 5: Submit first event**
-```
-peaqos qualify event \
-  --machine-id <captured-id> \
-  --type activity \
-  --value 0 \
-  --ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-```
-Use activity + value 0 for first event: always valid, no FX complexity.
+Never run this command without `--dry-run` on testnet. End the demo with:
+> "That is as far as the testnet goes. Activation is not possible on the agung testnet with the current release. Nothing was activated and no real money was spent."
 
-**Step 6: Verify MCR**
-```
-peaqos qualify mcr did:peaq:<captured-decimal-id>
-```
-Poll briefly if the MCR service is available. Both `qualify mcr` and `show machine` read the MCR API, using decimal DIDs at `mcr.peaq.xyz` when `TOKENOMICS_DEPLOYMENT_ID` is set. The host comes from the installed SDK's deployment record: `peaq-os-sdk` 0.7.0 to 0.9.0 (CLI 0.0.13 pins 0.9.x) use `mcr-20.peaq.xyz`, which serves the same Tokenomics 2.0 API. On CLI 0.0.9 they need a signer source (`PEAQOS_PRIVATE_KEY` or `PEAQOS_OWS_WALLET`) and all six legacy addresses; CLI 0.0.10 uses an HTTP-only query client that needs neither. On `agung-2026-08-28` they exit 3 with `CONFIG_ERROR` (`The SDK rejected the selected MCR deployment`: agung has no paired MCR), so use `machine status` there. Use `peaqos machine status <captured-decimal-id> --json` for chain-state confirmation. Report unsupported event or MCR service errors rather than claiming success or indexer lag without evidence.
-
-Print a proof block only for verified results. Leave event/rating status pending or failed if that step did not succeed:
-```
-Machine onboarded ✓
-  DID:         <machine-did>
-  Machine ID:  <id>
-  NFT token:   <token-id>
-  Events:      0 → 1
-  MCR:         <score> (<rating>)
-  Machine:     https://machines.peaq.xyz/machine/<decimal-machine-id>
-  Transactions: https://agung-testnet.subscan.io
-```
-
-After demo, ask the user: "What would you like to do next?" Options:
-- A: Onboard real machines (proceed to Phase 3)
-- B: Explore fleet management (proceed to Phase 8)
-- C: Done for now
+Stop there. No event, MCR query or proof block follows, because there is no machine. Do not offer mainnet onboarding as the next step. If the user then asks for it themselves, apply the network rule and start Phase 3 in a new directory.
 
 ---
 
@@ -223,8 +196,8 @@ Branch on Q5:
 
 **W1: Have a wallet**
 Ask for the wallet **address** (public, safe to share: not the key).
-Run `peaqos whoami` to confirm config and `TOKENOMICS_DEPLOYMENT_ID` are loaded.
-Check balance: if on mainnet, confirm > 0 PEAQ. If on testnet, proceed to web faucet.
+Run `peaqos whoami` to confirm the config and the deployment match the network the user asked for.
+Check balance: if on mainnet, confirm > 0 PEAQ. If on testnet, go to Phase 2 (preview only).
 → Phase 6
 
 **W2: Generate a fresh keypair**
@@ -232,10 +205,10 @@ Check balance: if on mainnet, confirm > 0 PEAQ. If on testnet, proceed to web fa
 peaqos init
 # Choose: generate
 ```
-Walk through the init prompts. After init, verify `EVENT_REGISTRY_ADDRESS` and `TOKENOMICS_DEPLOYMENT_ID`, then show the address from `peaqos whoami`.
+Walk through the init prompts. After init, check the deployment in `peaqos whoami` against the network the user asked for, then show the address (`PEAQOS_SVM_RPC_URL= PEAQOS_SVM_NETWORK= peaqos whoami` if `whoami` says `not configured`).
 Tell them: "The private key was printed once to your terminal: make sure it's saved securely before we continue."
 Fund the address:
-- Testnet → faucet URL, then check Subscan
+- Testnet → faucet URL, check Subscan, then Phase 2 (preview only), not Phase 6
 - Mainnet → transfer PEAQ to the address
 Confirm funding in Subscan before proceeding.
 Who needs the funds depends on the architecture from Phase 4: in self-owned mode (A) this configured wallet pays the bond and gas; in machine-owned, operator-controlled mode (B) the **machine** wallet behind `--machine-key` pays both and the operator wallet only needs gas for later lifecycle actions. Fund the payer, not the other wallet.
@@ -253,10 +226,10 @@ Walk through wallet creation: name the wallet, set a vault passphrase. The CLI d
 peaqos wallet export <name>
 ```
 and store it somewhere safe (password manager, hardware-backed secret). The export step asks for confirmation and prints the phrase to stdout once.
-After init, verify `EVENT_REGISTRY_ADDRESS` and `TOKENOMICS_DEPLOYMENT_ID`, then run `peaqos whoami` to confirm the vault address.
+After init, run `peaqos whoami` to confirm the vault address and that the deployment matches the network the user asked for.
 Tell them: "Your key is encrypted in `~/.ows/`: you'll be prompted for your passphrase when running commands. Set `OWS_PASSPHRASE` in your shell to avoid repeated prompts."
 Fund the address:
-- Testnet → faucet URL, then check Subscan
+- Testnet → faucet URL, check Subscan, then Phase 2 (preview only), not Phase 6
 - Mainnet → transfer PEAQ to the address
 Confirm funding in Subscan before proceeding.
 → Phase 6
@@ -275,7 +248,7 @@ Branch on recommended architecture from Phase 4.
 
 Read `GUIDE.md#activation` for the full command reference.
 
-Before either mode, verify `TOKENOMICS_DEPLOYMENT_ID`, RPC and six legacy addresses with `peaqos whoami`. Collect machine type, credential subject, manufacturer, tier (`entry`, `basic`, `pro`), payment and DID contents. Write the file using `GUIDE.md#did-document`, including documentation and API URLs in `serviceEndpoints`. The ID is `uint256(keccak256(abi.encode(machineType, credentialSubject)))`; identity inputs cannot change later.
+This phase is for mainnet. Before either mode, run `peaqos whoami`. If the user asked for testnet, or it shows a testnet record, go to Phase 2 step 4 and stop at the preview. Otherwise confirm it shows `peaq-mainnet` and chain ID 3338, and tell the user that activation spends real PEAQ. Collect machine type, credential subject, manufacturer, tier (`entry`, `basic`, `pro`), payment and DID contents. Write the file using `GUIDE.md#did-document`, including documentation and API URLs in `serviceEndpoints`. The ID is `uint256(keccak256(abi.encode(machineType, credentialSubject)))`; identity inputs cannot change later.
 
 **Architecture A: Self-owned**
 
@@ -294,7 +267,7 @@ peaqos activate \
   --tier entry --did-document ./did.json --json
 ```
 
-Use `--skip-funding` on agung after web-faucet funding. On mainnet, Gas Station URL is `https://depinstation.peaq.xyz`. Confirm the paying wallet covers the oracle-priced bond plus gas. `--payment usdt` requires accepted `--slippage-bps`; PEAQ rejects slippage. `--json` is not consent. Add `--yes` only after the user authorizes the displayed terms.
+The second command spends real PEAQ: run it only after the user agrees to the previewed bond. Gas Station URL is `https://depinstation.peaq.xyz`. Confirm the paying wallet covers the oracle-priced bond plus gas. `--payment usdt` requires accepted `--slippage-bps`; PEAQ rejects slippage. `--json` is not consent. Add `--yes` only after the user authorizes the displayed terms.
 
 **Architecture B: Machine-owned, operator-controlled**
 
@@ -323,15 +296,25 @@ peaqos qualify event \
 
 2. Confirm tx lands: capture tx hash from output.
 
-3. Query MCR using the decimal DID when `TOKENOMICS_DEPLOYMENT_ID` is set:
+3. Query MCR using the decimal DID:
 ```
 peaqos qualify mcr did:peaq:<decimal-id>
 ```
-Both this and `show machine` use the MCR service; on CLI 0.0.9 they need a signer source (`PEAQOS_PRIVATE_KEY` or `PEAQOS_OWS_WALLET`) and the six legacy addresses, CLI 0.0.10 needs neither (HTTP-only query client); on agung they exit 3 with `CONFIG_ERROR` (`The SDK rejected the selected MCR deployment`) because agung has no paired MCR. If unavailable, report the error and use `peaqos machine status <decimal-id> --json` for chain state. Do not equate MCR availability with activation success.
+Both this and `show machine` use the MCR service. The host comes from the selected deployment. If unavailable, report the error and use `peaqos machine status <decimal-id> --json` for chain state. Do not equate MCR availability with activation success.
 
-4. Print proof block (same format as Phase 2 demo proof block).
+4. Print a proof block only for verified results. Leave event/rating status pending or failed if that step did not succeed:
+```
+Machine onboarded ✓
+  DID:         <machine-did>
+  Machine ID:  <id>
+  NFT token:   <token-id>
+  Events:      0 → 1
+  MCR:         <score> (<rating>)
+  Machine:     https://machines.peaq.xyz/machine/<decimal-machine-id>
+  Transactions: https://peaq.subscan.io
+```
 
-Failure branches: read `knowledge/troubleshooting.md` and use the stable `error_code`. `PENDING` means reconcile `peaqos.log`, never replace the transaction. `PEER_MISMATCH` on mainnet requires SDK 0.7.1 or newer. `RPC_FAILED` naming `MachineSubscription.fullMode()` requires `pip install -U peaq-os-cli peaq-os-sdk`. `NOT_ECONOMIC_AUTHORITY` means the selected deployment is not the economic authority: use a peaq deployment, not another RPC. `TECHNICALLY_PAUSED` means a protocol pause blocked the write; check the reported transactions, an approval may already have confirmed and its allowance stays: wait, then preview again.
+Failure branches: read `knowledge/troubleshooting.md` and use the stable `error_code`. `PENDING` means reconcile `peaqos.log`, never replace the transaction. `PEER_MISMATCH` on mainnet requires SDK 0.7.1 or newer. `RPC_FAILED` naming `MachineSubscription.fullMode()` requires `pip install -U peaq-os-cli peaq-os-sdk`. `NOT_ECONOMIC_AUTHORITY` means the selected deployment is not the economic authority: for a mainnet user set `PEAQOS_DEPLOYMENT_ID=peaq-mainnet`, for a testnet user stop. `TECHNICALLY_PAUSED` means a protocol pause blocked the write; check the reported transactions, an approval may already have confirmed and its allowance stays: wait, then preview again.
 
 ---
 
@@ -349,7 +332,7 @@ Ask the user: "What would you like to do?" Wait for their response. Options:
 - G: Check a machine's Verify status (KYB and chip) → Phase 12 (prerequisite check first, then V1)
 
 Run the relevant commands from `GUIDE.md#queries--fleet-management`.
-Verify `TOKENOMICS_DEPLOYMENT_ID` and role before writes. Use canonical decimal machine IDs, no `0x` or leading zeros. Read status, explain the intended effect and get consent before changing state.
+Verify the deployment in `peaqos whoami` and the role before writes; for a testnet user the network rule applies. Use canonical decimal machine IDs, no `0x` or leading zeros. Read status, explain the intended effect and get consent before changing state.
 
 ```bash
 peaqos machine status <decimal-id> --json
@@ -369,7 +352,7 @@ peaqos machine did set-services <decimal-id> --file ./services.json
 peaqos machine relocation status <decimal-id> --destination-rpc-url <url> --destination-deployment-id <deployment-id>
 ```
 
-These are alternatives, not a batch to run. Renew takes no tier. DID setters replace entire arrays. `approve-all` covers all present and future machines of this owner. Transfers retain the controller and are safe by default; do not add `--unsafe` without explaining the risk. Relocation is read-only. For a Solana-homed machine add `--chain solana` to status, suspend, resume and the DID setters; its transfer exists only as `transfer --unsafe` (no safe transfer on Solana), and `approve` / `approve-all` do not exist there. Use `knowledge/cli-reference.md` for authority, flags and pending recovery. For monetization use `peaqos monetize status|opt-in|opt-out <decimal-id>` as separate commands; mainnet only, signed decisions require owner or controller.
+These are alternatives, not a batch to run, and mainnet writes: for a testnet user run only the `status` commands. Do not pass `--tier` to renew: the current deployments refuse it (`RENEWAL_TIER_UNSUPPORTED`) and renew at the stored tier. DID setters replace entire arrays. `approve-all` covers all present and future machines of this owner. A transfer cannot be undone, retains the controller, and does not check the receiver: a machine sent to a contract that cannot handle NFTs can be lost for good. Before a transfer, show the full receiving address and ask the user to confirm it and that it is a wallet, or a contract that can handle NFTs. Run it with `--dry-run` first. Only the owner can transfer; `--unsafe` and `--data-hex` are refused. Relocation is read-only. For a Solana-homed machine add `--chain solana` to status, suspend, resume and the DID setters; its transfer also needs `--evm-operator` with the new owner's peaq operator address, and `approve` / `approve-all` do not exist there. Use `knowledge/cli-reference.md` for authority, flags and pending recovery. For monetization use `peaqos monetize status|opt-in|opt-out <decimal-id>` as separate commands; mainnet only, signed decisions require owner or controller. For a Solana-homed machine only the current owner's OWS wallet can sign; a controller or a raw key cannot.
 
 Show output and offer `--json` for scripting.
 
@@ -388,23 +371,24 @@ These are different identifiers. Do not mix them up when collecting values from 
 
 **Prerequisite check: fire when user selects E, not at startup**
 
-Before proceeding, verify Scale is available and configured:
+If the user asked for testnet, or `peaqos whoami` shows a testnet record, stop here: the Machine Market is production, its orders spend real money, and there is no testnet machine to register. Say this and run no `peaqos scale` command.
+
+Otherwise verify Scale is available and configured:
 
 ```
 peaqos scale --help >/dev/null 2>&1 && echo "SCALE_OK" || echo "SCALE_MISSING"
 peaqos whoami || echo "NOT_CONFIGURED"
-# For Scale, TOKENOMICS_DEPLOYMENT_ID must be UNSET (see the gate below).
 grep -s "^PEAQOS_ORCHESTRATION_URL=." .env || echo "${PEAQOS_ORCHESTRATION_URL:-MISSING}"   # the CLI reads .env itself; the shell does not
 ```
 
 - `SCALE_MISSING` → use the preamble command-group-missing upgrade fallback.
 
-**Tokenomics mode gate.** With `TOKENOMICS_DEPLOYMENT_ID` set, the CLI builds the SDK client in Tokenomics mode, and the SDK refuses every orchestration call that binds a machine identity (`scale machine onboard | list | status`, `scale agent pair`, `scale search`) with `TokenomicsIntegrationUnavailableError` ("orchestration identity binding"). The Market verifies identities against the Tokenomics 1.0 MCR, so Scale works today for **1.0 machines** (`did:peaq:0x<address>`) from a `.env` **without** `TOKENOMICS_DEPLOYMENT_ID`. That unset `.env` is for Scale only: MCR reads (`qualify mcr`, `show machine`) need `TOKENOMICS_DEPLOYMENT_ID` set and a decimal DID, and address-DID MCR reads are no longer served. A machine activated under Economics 2.0 cannot be registered in the Market yet; tell the user so instead of retrying.
+**Network.** Scale uses the same `PEAQOS_DEPLOYMENT_ID` as every other command. Never unset it for Scale: unset means `peaq-mainnet`. `peaqos whoami` does not protect these payments: an order pays on the chain it names.
 
-- `NOT_CONFIGURED` → Scale needs an existing **Tokenomics 1.0** machine identity (`did:peaq:0x<address>`) plus a `.env` with the signer and the six legacy addresses and **without** `TOKENOMICS_DEPLOYMENT_ID`. Running Phases 2 to 7 does not help: they activate a 2.0 machine, which the gate above rejects. If the user has no 1.0 machine, say that Scale is not available for their machine yet and stop.
+- `NOT_CONFIGURED` → Scale needs an activated machine (`did:peaq:<decimal machine id>`) and a `.env` with the signer. If the user has no machine, say so and stop; offer Phase 3 only if they want mainnet.
 - `PEAQOS_ORCHESTRATION_URL` missing → tell user:
   > "Scale requires `PEAQOS_ORCHESTRATION_URL` to be set. Add `PEAQOS_ORCHESTRATION_URL=https://orchestration.peaq.xyz` to your `.env` (that's the default Machine Markets endpoint: replace it only if your platform admin gave you a different one)."
-  Do not fix this with `peaqos init`: the wizard writes `TOKENOMICS_DEPLOYMENT_ID`, which switches the client into the mode Scale refuses. Do not proceed until set.
+  Do not proceed until set.
 - `PEAQOS_ORCH_API_KEY`: **optional**. Some deployments require it; others do not. If the user has one, they should set it in `.env`. If they get an `AUTH_REQUIRED` error when running Scale commands, that is the signal to set it.
 
 Once both pass, ask the user: "What would you like to do in the Machine Market?" Wait for their response. Options:
@@ -428,7 +412,7 @@ Routing:
 A machine must be registered in the Market before it can buy or provide services. This is separate from `peaqos activate`: on-chain identity comes first, Market registration comes second.
 
 Collect from the user (ask interactively, one at a time):
-- `--identity-ref`: the machine's Tokenomics 1.0 DID (`did:peaq:0x<address>`) or `peaqos:machine:<id>`; see the Tokenomics mode gate above
+- `--identity-ref`: the machine's DID (`did:peaq:<decimal machine id>`) or `peaqos:machine:<decimal machine id>`
 - `--display-name`: human-readable name
 - `--owner-id`: operator/owner identifier
 - `--machine-type`: e.g. `edge-node`, `robot`, `sensor`
@@ -439,7 +423,7 @@ Collect from the user (ask interactively, one at a time):
 For signing the identity challenge, offer in order:
 1. **Key file** (recommended): `--identity-key-file ./controller.key`
 2. **OWS wallet** (if `PEAQOS_OWS_WALLET` is set in `.env`): signs automatically via the active vault wallet: no extra flag needed
-3. **Manual paste**: the CLI will display the challenge message and prompt for an EIP-191 signature
+3. **Manual paste**: the CLI will display the challenge message and prompt for the signature: EIP-191 for a peaq-homed machine, base58 Ed25519 for a Solana-homed one
 
 > ⚠️ **Important:** The standard `PEAQOS_PRIVATE_KEY` in `.env` does **not** auto-sign the identity challenge. If neither `--identity-key-file` nor an OWS wallet is configured, the CLI will always fall through to the manual paste prompt. Make sure the user knows to have the challenge signing method ready before running the command.
 
@@ -483,7 +467,7 @@ Collect from the user:
 - Budget/delegation (optional): `--per-tx-limit`, `--daily-limit`, `--currency`
 - Skill/service restrictions (optional): `--allowed-skills`, `--denied-skills`, `--allowed-service-ids`
 
-For the signing step, the agent must sign the challenge with its own key. The CLI will display the challenge message and prompt for the signature. If the operator has the agent signature pre-computed, they can pass `--agent-signature-file`.
+For the signing step, the agent must sign the challenge with its own key. The CLI will display the challenge message and prompt for the signature. To sign without the prompt, pass `--agent-key-file` or, for a Solana agent, `--agent-wallet`. A signature made before the run is refused.
 
 ```
 peaqos scale agent pair \
@@ -506,6 +490,8 @@ Capture `pairing_id` and confirm token is saved before proceeding.
 ---
 
 ### S3: Search for services and place an order (guided end-to-end)
+
+**Orders spend real money.** Never enter this flow for a testnet user.
 
 This is the full buyer flow. Walk through each step interactively.
 
@@ -541,12 +527,20 @@ peaqos scale search \
   --budget-currency USD
 ```
 
-Show the results table. Capture `search_id` and the preferred `quote_id` (top-ranked by default).
+Show the results table. Capture the search ID and the preferred quote ID (top-ranked by default). In `--json` output they are `.id` and `.quotes[].id`.
 
 If no quotes returned:
 > "No matching services found. Try: removing `--native-only` if set, adding `--allow-handoff` to include external handoff services, increasing your budget, or broadening the service type."
 
 **Step 3: Place the order**
+
+The search table and the CLI's own question do not show the amount. Get it from the quote in `peaqos scale search ... --json`: `.quotes[].pricing.amount` and `.quotes[].pricing.currency`. Use `.id` (search ID) and `.quotes[].id` (quote ID) from the same output. Tell the user the amount, the currency and the service, and wait for a clear yes before you run the command below. If a payment is required and the quote has no amount, say that the price is unknown and do not place the order.
+
+The provider sets the real charge only after the order is created, so it can be higher than the quote. Pay only quotes in USD or USDC; if a quote names another currency, stop and tell the user. Always pass the approved amount as `--budget-amount`, with the quote's currency as `--budget-currency`: the Market refuses a higher charge with `AGENT_SPEND_LIMIT_EXCEEDED`. After that error, ask for a new yes before you raise the amount. The CLI itself does not compare the two. Without `--budget-amount` the charge can go up to the pairing's limits.
+
+If `.quotes[].payment.required` is `false`, the order is free and `pricing.amount` can be empty: pass `--budget-amount 0`. oneM2M orders are always free and refuse both budget flags: leave them out there. A free order needs no yes to an amount.
+
+For a paid order, never use `--json` or `--yes` in place of that yes: both skip the CLI's question and pay at once.
 
 ```
 peaqos scale order <service-id> \
@@ -554,16 +548,18 @@ peaqos scale order <service-id> \
   --agent-pairing-id <pairing-id> \
   --pairing-token-file ./pairing.token \
   --search-id <search-id> \
-  --quote-id <quote-id>
+  --quote-id <quote-id> \
+  --budget-amount <approved-amount> \
+  --budget-currency <currency>
 ```
 
-The CLI will show an order summary and prompt for confirmation before payment. Tell the user to review the payment details before confirming.
+The CLI shows an order summary with the payment status, not the amount, and asks once. After that it pays without another question.
 
 Payment handling:
 - **No payment required**: CLI proceeds directly to execution (2-step flow)
 - **Wallet payment**: CLI creates a payment intent, sends the transfer, submits proof, then executes (5-step flow). OWS wallets handle EVM payments automatically.
 - **Pre-completed payment**: pass `--payment-tx-hash`, `--payment-chain`, `--payment-token` with `--skip-payment` if payment was handled externally
-- **x402**: for paid-HTTP Agentic Market services (e.g. Wolfram Alpha over USDC on Base) the CLI runs a 6-step flow: create → intent → sign → proof → execute → confirm. It signs the provider's payment challenge locally with the active wallet and there is **no separate on-chain transfer and no tx-hash prompt**; delivery confirms automatically at step 6. Timing caveat: the CLI's confirmation prompt appears after order creation but **before the exact amount is displayed** (the amount only prints at step 2, payment intent): so surface the expected price from the search quote *before* placing the order; once the user approves, signing and payment proceed with no further prompt. If execution fails after the proof step, run `peaqos scale order status <order-id>` and check whether the payment authorization is held: do **not** re-pay; consult the platform before any retry.
+- **x402**: for paid-HTTP Agentic Market services (e.g. Wolfram Alpha over USDC on Base) the CLI runs a 6-step flow: create → intent → sign → proof → execute → confirm. It signs the provider's payment challenge locally with the active wallet and there is **no separate on-chain transfer and no tx-hash prompt**; delivery confirms automatically at step 6. The provider charges the signed amount even if it rejects the `--input`. If execution fails after the proof step, run `peaqos scale order status <order-id>` and check whether the payment authorization is held: do **not** re-pay; consult the platform before any retry.
 
 Capture `order_id` from output.
 
@@ -672,9 +668,11 @@ peaqos stream publish \
   --machine-did <did> --machine-key-id "<did>#keys-1"
 ```
 
-Offer S3 upload (`--s3 s3://bucket/prefix/`) if the seller wants the ciphertext hosted: needs `pip install "peaq-os-cli[s3]"` and S3 credentials in env. On success, point out the `manifest.json` path on stdout.
+For a testnet user keep Stream local: no `--s3` and no `stream distribute`, which only delivers to S3. AWS charges real money for storage and requests, also for a testnet machine. Use S3 only if the user still asks for it after you said that.
 
-→ Offer T2 (manual grant) or T3 (automatic distribute) as the next step.
+For a mainnet seller who wants the ciphertext hosted, offer S3 upload (`--s3 s3://bucket/prefix/`, billed by AWS): needs `pip install "peaq-os-cli[s3]"` and S3 credentials in env. On success, point out the `manifest.json` path on stdout.
+
+→ Offer T2 (manual grant) or, on mainnet, T3 (automatic distribute) as the next step.
 
 ---
 
@@ -692,7 +690,9 @@ Exit 2 with a key-commitment mismatch means the **wrong owner key**: the single 
 
 ---
 
-### T3: Distribute (seller, automatic; CLI 0.0.9+)
+### T3: Distribute (seller, automatic)
+
+This uploads to S3, which AWS charges for. For a testnet user use T2 instead, unless they still ask for S3 after you said that.
 
 Waits for payment confirmation, then grants + delivers to S3 automatically and prints a pre-signed download URL. Collect: chunk dir, owner private key file, the payment-confirmation URL (must return JSON with `status` (`confirmed`), the matching `order_id`, a non-empty `tx_hash`, `buyer_id` and `buyer_public_key_hex`), the order ID, and the S3 target.
 
@@ -711,7 +711,9 @@ Notes to surface:
 
 ---
 
-### T4: Pay (buyer; CLI 0.0.9+)
+### T4: Pay (buyer)
+
+**This spends real money.** For a testnet user, say so and stop: do not run `stream pay`, with any chain or RPC. It pays on the chain and `--rpc-url` given on the command line, and `peaqos whoami` does not protect these payments.
 
 Transfer tokens to the seller and (optionally) submit proof in one run. Collect: seller address, amount, chain (`peaq` / `base` / `solana`), order ID; optionally the proof `--confirmation-url`, `--token-address` (omit for native token), and `--rpc-url` (**required** for base and solana). Solana also needs `pip install "peaq-os-sdk[solana]"` and signs with the active OWS wallet's Solana account: `PEAQOS_OWS_WALLET` (plus `OWS_PASSPHRASE` non-interactively) is required; a raw key or `--private-key-file` is accepted for the client but cannot supply the Solana signature, so without the wallet the command exits 1.
 
@@ -744,13 +746,13 @@ Failure triage: `access not granted for this buyer private key` → wrong buyer 
 
 ## Phase 11: Solana onboarding
 
-Route here only for onboarding, activating or homing a machine on Solana (SVM). Solana payments (`stream pay --chain solana`, Market orders paid in SPL tokens) belong to Phase 10 and Phase 9. Read `GUIDE.md#solana` and the Solana activation section of `knowledge/cli-reference.md` before acting. Mainnet only: there is no testnet, and the keyless preview is the only rehearsal.
+Route here only for onboarding, activating or homing a machine on Solana (SVM). Solana payments (`stream pay --chain solana`, Market orders paid in SPL tokens) belong to Phase 10 and Phase 9. Read `GUIDE.md#solana` and the Solana activation section of `knowledge/cli-reference.md` before acting. This path is mainnet only and costs real money. If the user asked for testnet, say that this skill has no testnet path for Solana and stop.
 
 For a non-technical operator, frame it first:
 > "Your machine will live on Solana, while its subscription and credit rating stay on peaq. You need two wallets: a peaq operator wallet that signs one registration on peaq (about 0.01 PEAQ, once), and a Solana owner wallet that pays the bond in PEAQ or USDC on Solana plus a little SOL for fees. Once the bond is settled it cannot be cancelled. A full run takes about 10 minutes."
 
-1. Gate: run `peaqos activate --help | grep -q -- '--max-in'`. If absent, the CLI is older than 0.0.15 and implements the removed reservation flow, which fails against the current programs: tell the user to run `pip install -U 'peaq-os-cli[solana,ows]'` (CLI 0.0.15, SDK 0.11.0 or newer) and stop until the gate passes. For a machine started on an older release, keep its directory and `peaqos.log` and have the user post the `machine_id` in the [peaq Discord](https://discord.gg/UKTFkPWsyH) before running anything.
-2. Configure one directory per machine as in `GUIDE.md#solana`: `peaqos init` for mainnet with `TOKENOMICS_DEPLOYMENT_ID=peaq-mainnet` and the user's own peaq RPC endpoint, then `PEAQOS_SVM_NETWORK=mainnet-beta` and `PEAQOS_SVM_RPC_URL` in `.env` (not exported). `whoami` cluster output is unverified metadata.
+1. Gate: run `peaqos activate --help | grep -q -- '--max-in'`. If absent, the CLI is older than 0.0.15 and implements the removed reservation flow, which fails against the current programs: tell the user to run `pip install -U 'peaq-os-cli[solana,ows]'` (CLI 0.1.5, SDK 0.15.1 or newer) and stop until the gate passes. For a machine started on an older release, keep its directory and `peaqos.log` and have the user post the `machine_id` in the [peaq Discord](https://discord.gg/UKTFkPWsyH) before running anything.
+2. Configure one directory per machine as in `GUIDE.md#solana`: `peaqos init` for mainnet with `PEAQOS_DEPLOYMENT_ID=peaq-mainnet` and the user's own peaq RPC endpoint, then `PEAQOS_SVM_NETWORK=mainnet-beta` and `PEAQOS_SVM_RPC_URL` in `.env` (not exported). `whoami` cluster output is unverified metadata.
 3. Create two OWS wallets with `peaqos wallet create`: the operator (signs `[1/7]` on peaq only) and the owner (signs every Solana write, pays the bond and SOL). Fund the owner with at least 0.015 SOL per machine and the bond in the pay-in token plus the preview's cushion; fund the operator with about 0.05 PEAQ. Getting PEAQ or USDC onto Solana is outside the CLI. Each unlock prompts for that wallet's passphrase in the terminal, never in chat; if your shell cannot answer prompts, hand the user the exact command to run, or the user exports `OWS_PASSPHRASE` in their own environment.
 4. Collect the permanent identity (machine type and credential subject), base58 owner and manufacturer, tier (`basic` unless the user asks for `entry` or `pro`), pay-in token (`PEAQ` or `USDC`), DID contents and the two native ceilings. Write `did.json` using `GUIDE.md#solana` and build its `ARGS` array. Omit `--evm-operator`. Never pass `--for`, `--machine-key`, `--payment`, `--max-net-peaq-amount` or `--max-usdt-amount` (`OPTION_NOT_FOR_CHAIN`).
 5. Run the keyless `peaqos activate "${ARGS[@]}" --operator-wallet <operator> --dry-run` (reads the wallet's public address, no unlock; without it an unregistered owner wallet cannot be quoted). Show the user the bond, the suggested `--max-in` against the owner's balance, the rents and the seven stages, then add `--max-in` from the `Run it with --max-in N` line.
@@ -777,11 +779,11 @@ peaqos verify --help >/dev/null 2>&1 && echo "VERIFY_OK" || echo "VERIFY_MISSING
 
 Scope: this release covers peaq mainnet Verify only. For an agung testnet machine, say so and do not run V1.
 
-Verify needs no wallet, private key, RPC or `TOKENOMICS_DEPLOYMENT_ID`. V1 needs only `PEAQOS_VERIFY_API_URL`; V2 needs no URL. Do not probe the URL yourself: run the read and let the CLI validate it. On exit 3 with `Set PEAQOS_VERIFY_API_URL to a valid HTTPS origin.`, tell the user:
+Verify needs no wallet, private key, RPC or `PEAQOS_DEPLOYMENT_ID`. V1 needs only `PEAQOS_VERIFY_API_URL`; V2 needs no URL. Do not probe the URL yourself: run the read and let the CLI validate it. On exit 3 with `Set PEAQOS_VERIFY_API_URL to a valid HTTPS origin.`, tell the user:
   > "`peaqos verify status` needs the Verify API origin. Set `PEAQOS_VERIFY_API_URL=https://mcr.peaq.xyz` in your `.env` or your environment, or pass `--verify-api-url https://mcr.peaq.xyz` before the command name. A variable exported as empty in your shell overrides `.env`, so unset it if you use `.env`."
   Use `https://mcr.peaq.xyz` only. Never invent another origin and never use a staging or dev host.
 
-Some errors below fall back to `peaqos machine status <decimal-id> --json`. That command needs chain configuration (RPC, `TOKENOMICS_DEPLOYMENT_ID`, the six legacy addresses). If it cannot run (for example exit 3 on missing configuration), do not retry it and do not set up chain configuration for it: ask the user which chain the machine is homed on and proceed on their answer.
+Some errors below fall back to `peaqos machine status <decimal-id> --json`. That command needs chain configuration (RPC and `PEAQOS_DEPLOYMENT_ID`). If it cannot run (for example exit 3 on missing configuration), do not retry it and do not set up chain configuration for it: ask the user which chain the machine is homed on and proceed on their answer.
 
 If the request already names the action (a status question about a machine is V1), skip this question and go straight to that flow. Otherwise ask the user: "What would you like to do with Verify?" Wait for their response. Options:
 - V1: Read a machine's Verify status
@@ -818,7 +820,7 @@ The JSON names the machine DID, home chain, DID controller, operator address and
 
 Scope: Verify on peaq mainnet reads peaq-homed (EVM) machines only. A Solana-homed machine gets `503 VERIFY_READ_UNAVAILABLE` from the API, which the CLI prints as `Verify state is temporarily unavailable; retry later.` with exit 2. When that message appears, run `peaqos machine status <decimal-id> --json` (or ask the user, see above). Treat the machine as Solana-homed when `machine status --json` fails with `error_code` `MACHINE_HOMED_ELSEWHERE` and a message naming solana (the normal result with a peaq-only configuration, exit 2), when `native_current_state.status` is `present`, or when the user confirms a Solana home; `status: "observed"` alone proves nothing, because the CLI also prints it when the nested status is `absent` or `conflict`. For a Solana-homed machine, explain that Verify reads do not cover Solana-homed machines yet and do not retry. Otherwise report the home as unknown and do not diagnose a Solana home. For a peaq-homed or unknown-home machine the same message can be transient: the CLI does not retry, so wait a few seconds and run the same command once more. If it fails again, tell the user Verify could not read this machine right now and to try again later, and stop retrying.
 
-`Machine not found in the Verify service.` (exit 2) only means the Verify service has no machine with that ID. A 404 never means `unverified`. First ask the user to check the machine ID, then ask about the chain. This release covers peaq mainnet Verify only, so for an agung testnet demo machine this answer is expected: say so, and do not treat it as a wrong ID. If the ID is right and the machine is not on agung, run `peaqos machine status <decimal-id> --json` (or ask the user, see above) before drawing any other conclusion.
+`Machine not found in the Verify service.` (exit 2) only means the Verify service has no machine with that ID. A 404 never means `unverified`. First ask the user to check the machine ID, then ask about the chain. This release covers peaq mainnet Verify only, so for an agung testnet machine this answer is expected: say so, and do not treat it as a wrong ID. If the ID is right and the machine is not on agung, run `peaqos machine status <decimal-id> --json` (or ask the user, see above) before drawing any other conclusion.
 
 ---
 

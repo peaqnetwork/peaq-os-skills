@@ -41,7 +41,7 @@ Ask these verbatim. Don't paraphrase: the wording maps directly to the matrix ro
 
 **Q5: Admin wallet situation**
 > What's your situation with an admin wallet?
-- A: I have one (existing EOA with PEAQ balance or ready to fund on testnet)
+- A: I have one (existing EOA with PEAQ balance)
 - B: I need to generate one (I'll create a fresh keypair now)
 - C: I want KMS / hardware wallet / multisig (Fireblocks, AWS KMS, Safe, Ledger)
 
@@ -77,7 +77,7 @@ Architecture A is self-owned: the configured signer signs, owns and pays. Archit
 | Machine wallet (owner) | Transfer NFT; set or clear controller; lifecycle, subscription and DID actions | |
 | Operator (controller) | Suspend, resume, subscription renewals, DID updates | Transfer NFT; set or clear controller |
 
-Transfer uses standard ERC-721 authority and retains the controller. No prior operator activation is required.
+Only the owner can transfer. A transfer retains the controller and does not check that the receiver can handle an NFT. No prior operator activation is required.
 
 ## Tie-breakers (apply in order when no row matches exactly)
 
@@ -104,13 +104,13 @@ Simpler operationally than running two architectures.
 → Machine identity is permanent. The owner can set a separate DID controller without transferring the private key. Transferring the NFT retains that controller.
 
 **Wants the machine homed on Solana**:
-→ Phase 11 (CLI 0.0.15 or newer, mainnet only). The matrix does not apply: a Solana owner wallet owns the machine and pays the bond on Solana, and a peaq operator wallet registers that owner wallet on peaq once. Machine-key mode (`--for`, `--machine-key`) does not exist on Solana.
+→ Phase 11 (mainnet only). The matrix does not apply: a Solana owner wallet owns the machine and pays the bond on Solana, and a peaq operator wallet registers that owner wallet on peaq once. Machine-key mode (`--for`, `--machine-key`) does not exist on Solana.
 
 **Wants a Verify chip record (hardware attestation)**:
 → Only an Infineon OPTIGA Trust M Express secure element (CA306 chain) on a peaq-homed machine qualifies. The chip signs on the device and the current DID controller signs the controller message, so in B the operator signs that step. The architecture choice does not change; chip preflight runs later in Phase 12 and does not change the trust level in the matrix.
 
 **Q5 = C (KMS/hardware)**:
-→ Acknowledge the instinct. v1 of this skill supports hot keys on testnet and mainnet only.
+→ Acknowledge the instinct. v1 of this skill supports hot keys only.
 Provide the `GUIDE.md#admin-wallet-options` reference and offer a throwaway hot key for now with a rotation reminder.
 
 ---
