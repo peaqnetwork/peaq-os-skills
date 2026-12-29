@@ -739,19 +739,24 @@ peaqos scale order <service-id> \
 
 | Flag | Purpose |
 |------|---------|
-| `--payment-tx-hash` | Pre-completed payment tx hash |
-| `--payment-chain` | Chain for payment proof (required with `--payment-tx-hash`) |
-| `--payment-token` | Token for payment proof (required with `--payment-tx-hash`) |
-| `--skip-payment` | Skip payment step (requires `--payment-tx-hash`) |
+| `--payment-tx-hash` | Do not use. Hash of an earlier payment |
+| `--payment-chain` | Do not use. Its chain |
+| `--payment-token` | Do not use. Its token |
+| `--skip-payment` | Do not use. Skips the payment step |
+
+Never pay before the order or outside the CLI, and never pass `--payment-tx-hash`, `--payment-chain`, `--payment-token` or `--skip-payment`. `peaqos scale order` always creates a new order and cannot attach an earlier payment to it, and the Market accepts a payment proof only for x402. The money sent first would not count, and an x402 order would charge again.
 
 **Consent:** The search table and the CLI's own question do not show the amount. Get it from the quote in `peaqos scale search ... --json`: `.quotes[].pricing.amount` and `.quotes[].pricing.currency`. The CLI asks once, before it pays. `--json` and `--yes` skip the question and pay at once: use them only after the user agreed to the amount. If a payment is required and the quote has no amount, do not place the order.
 
-**Maximum charge:** The provider sets the real charge only after the order is created, so it can be higher than the quote. Pay only quotes in USD or USDC; if a quote names another currency, stop and tell the user. Always pass the approved amount as `--budget-amount`, with the quote's currency as `--budget-currency`: the Market refuses a higher charge with `AGENT_SPEND_LIMIT_EXCEEDED`. The CLI itself does not compare the two. Without `--budget-amount` the charge can go up to the pairing's limits. If `.quotes[].payment.required` is `false`, the order is free and `pricing.amount` can be empty: pass `--budget-amount 0`. oneM2M orders are always free and refuse both budget flags: leave them out there.
+**Maximum charge:** The provider sets the real charge only after the order is created, so it can be higher than the quote. Pay only quotes in USD or USDC; if a quote names another currency, stop and tell the user. Always pass the approved amount as `--budget-amount`, with the quote's currency as `--budget-currency`: the Market refuses a higher charge with `AGENT_SPEND_LIMIT_EXCEEDED`. The CLI itself does not compare the two. Without `--budget-amount` the charge can go up to the pairing's limits.
+
+**What the quote says about payment:** read `.quotes[].payment.required` and `.quotes[].payment.default_rail` together. `required: false` alone does not make an order free.
+- **x402** (`true` and `x402`): a paid order. Everything above applies.
+- **Not required** (`false` and `not-required`): the Market takes no payment, and `pricing.amount` can be empty. Pass `--budget-amount 0`. oneM2M orders are always of this kind and refuse both budget flags: leave them out there. This does not mean that nobody pays. Some services bill an account outside the order, for example an Akash deployment or Walrus storage. Read `.quotes[].pricing.notes` and `.quotes[].payment.notes`: if one of them names a cost, billing or a funded account or wallet, or `.quotes[].pricing.mode` is `quote-required`, the order can cost money and needs a yes.
+- **Anything else**, such as `external`: do not place the order, also when `required` is `false`. This command cannot finish it. Use the link in `.quotes[].payment.external_url` instead.
 
 **Payment flows:**
 - **No payment required**: 2-step create → execute
-- **Wallet payment (EVM)**: 5-step create → intent → send → proof/escrow → execute. OWS wallets handle EVM transfers automatically.
-- **Pre-completed**: pass `--payment-tx-hash` + `--payment-chain` + `--payment-token` with `--skip-payment`
 - **x402**: 6-step create → intent → sign → proof → execute → confirm, used by paid-HTTP Agentic Market providers (e.g. Wolfram Alpha over USDC on Base). The CLI signs the provider's payment challenge **locally** with the active wallet (OWS wallet when `PEAQOS_OWS_WALLET` is set, otherwise the local key) and hands the signed `PAYMENT-SIGNATURE` header to peaqOS, which pays the provider during execute. **No separate on-chain transfer and no tx-hash prompt**; delivery is confirmed automatically in step 6. If execution fails after proof is recorded, the error shows the current payment status: run `peaqos scale order status <id>` to check whether the authorization is held.
 
 Set `PEAQOS_ORDER_STEP_DELAY_SEC` to pause between placement steps (demos, eventually-consistent state); unset = no delay.

@@ -281,6 +281,7 @@ If you must use ≤ 0.0.3 for some reason, install Cairo + pkg-config first: `br
 ```bash
 peaqos scale agent refresh <pairing-id> --machine-id <id> --agent-address <address> --agent-provider <provider> --agent-role <role>
 ```
+Add `--agent-did <did>` if the pairing was made with one.
 
 ---
 
@@ -296,6 +297,7 @@ peaqos scale agent refresh <pairing-id> --machine-id <id> --agent-address <addre
 ```bash
 peaqos scale agent refresh <pairing-id> --machine-id <id> --agent-address <address> --agent-provider <provider> --agent-role <role>
 ```
+Add `--agent-did <did>` if the pairing was made with one.
 If the pairing was revoked, create a new one with `peaqos scale agent pair`.
 
 **Symptom:** `peaqos scale` returns `Error: No such command 'scale'` or similar

@@ -21,11 +21,11 @@ Install globally (not in a project venv) so Claude Code can find it when executi
 
 Claude Code discovers skills by scanning `~/.claude/skills/`. Each subfolder with a `SKILL.md` at its root is registered as a slash command: the command name comes from the `name` field in the frontmatter (`name: peaqos` → `/peaqos`).
 
-Get the `peaqos-skill/` folder onto your machine (clone this repo or receive it directly), then point Claude Code at the adapter inside it:
+Get the `peaqos-skill/` folder onto your machine (clone this repo or receive it directly), then point Claude Code at the skill folder inside it:
 
 ```bash
-# Symlink: edits to skill files take effect immediately (recommended for testing)
-ln -s "/path/to/peaqos-skill/adapters/claude-code" ~/.claude/skills/peaqos
+# Symlink: edits to skill files take effect immediately (recommended for testing). Link the whole skill dir
+ln -s /path/to/peaq-os-skills/skills/peaqos ~/.claude/skills/peaqos
 
 # Copy: use this if you just want a stable snapshot
 cp -r /path/to/peaq-os-skills/skills/peaqos ~/.claude/skills/peaqos   # the whole skill dir; the adapter dir holds only SKILL.md
@@ -225,7 +225,7 @@ Run through at least two distinct machine profiles and check the recommendation 
 13. Select **S3: Search for services and place an order**
 14. Verify prerequisite check confirms machine ID, pairing ID, and token file
 15. Search with a known service type: verify results table appears with search ID and quote IDs
-16. Place an order: the skill shows the amount from the quote and waits for your yes before it runs the command, without `--json` and with that amount as `--budget-amount`. A free order (`payment.required` is `false`) goes through with `--budget-amount 0`, or without budget flags for oneM2M
+16. Place an order: the skill shows the amount from the quote and waits for your yes before it runs the command, without `--json` and with that amount as `--budget-amount`. An order with `payment.required` `false` and `payment.default_rail` `not-required` goes through with `--budget-amount 0`, or without budget flags for oneM2M. If its notes name billing or a cost (for example an Akash deployment), the skill says so and waits for a yes. A quote with the rail `external` is not ordered
 17. Verify order executes and a completion summary is printed
 
 **Pass criteria:**

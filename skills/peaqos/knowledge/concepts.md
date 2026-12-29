@@ -177,9 +177,9 @@ Placing an order (`peaqos scale order <service-id>`) commits to purchasing a ser
 - `pending` → `active` → `delivered` → `closed`
 
 **Payment rails:**
-- **Not required**: some services have no cost: order flows straight to execution
-- **Wallet payment (EVM)**: funds are transferred on-chain; the CLI creates a payment intent, sends the transfer, and submits a proof automatically (OWS wallets handle this without manual steps)
-- **Escrow**: funds are locked in a smart contract until the order is confirmed or disputed
+- **Not required**: the Market takes no payment and the order goes straight to execution. The service can still bill an account outside the order; the quote's notes say so
+- **x402**: the CLI signs the provider's payment challenge with the active wallet, and the provider is paid when the order runs. The Market accepts payment proofs for this rail only
+- **External**: payment and service run outside the Market. `peaqos scale order` cannot finish such an order
 
 **Execution modes:**
 - **Native**: the service executes directly and returns a result in the API response (HTTP 200)

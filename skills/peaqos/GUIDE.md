@@ -576,12 +576,15 @@ peaqos scale agent refresh <pairing-id> \
   --agent-role machine-market-buyer
 ```
 
+If you paired with your own `--agent-did`, pass the same one here. Otherwise the Market expects the default DID and refuses the proof.
+
 ### Step 3: Search the Market
 
 ```bash
 peaqos scale search \
   --machine-id mach_<id> \
   --service-type oracle.price-feed \
+  --agent-pairing-id <pairing-id> \
   --pairing-token-file ./pairing.token \
   --operation get-latest-price \
   --budget-amount 5.00 \
@@ -604,7 +607,12 @@ The search table and the CLI's own question do not show the amount. Get it from 
 
 The provider sets the real charge only after the order is created, so it can be higher than the quote. Pay only quotes in USD or USDC; if a quote names another currency, stop and tell the user. Always pass the approved amount as `--budget-amount`, with the quote's currency as `--budget-currency`: the Market refuses a higher charge with `AGENT_SPEND_LIMIT_EXCEEDED`. The CLI itself does not compare the two. Without `--budget-amount` the charge can go up to the pairing's limits.
 
-If `.quotes[].payment.required` is `false`, the order is free and `pricing.amount` can be empty: pass `--budget-amount 0`. oneM2M orders are always free and refuse both budget flags: leave them out there.
+Read `.quotes[].payment.required` and `.quotes[].payment.default_rail` together. `required: false` alone does not make an order free:
+- **x402** (`true` and `x402`): a paid order. Everything above applies.
+- **Not required** (`false` and `not-required`): the Market takes no payment, and `pricing.amount` can be empty. Pass `--budget-amount 0`. oneM2M orders are always of this kind and refuse both budget flags: leave them out there. This does not mean that nobody pays. Some services bill an account outside the order, for example an Akash deployment or Walrus storage. Read `.quotes[].pricing.notes` and `.quotes[].payment.notes` first. If one of them names a cost, billing or a funded account or wallet, or `.quotes[].pricing.mode` is `quote-required`, the order can cost money although the quote shows no amount.
+- **Anything else**, such as `external`: do not place the order, also when `required` is `false`. This command cannot finish it. Use the link in `.quotes[].payment.external_url` instead.
+
+Most services also need the request itself, such as the question for Wolfram Alpha. `peaqos scale service show <service-id> --machine-id <id> --pairing-token-file ./pairing.token --json` lists the fields of each operation. Put them in a JSON file and pass it as `--input`, with the `--operation` of the quote. A provider can charge for a request it rejects.
 
 ```bash
 peaqos scale order <service-id> \
@@ -613,15 +621,17 @@ peaqos scale order <service-id> \
   --pairing-token-file ./pairing.token \
   --search-id <search-id> \
   --quote-id <quote-id> \
+  --operation <operation> \
+  --input ./input.json \
   --budget-amount <approved-amount> \
   --budget-currency <currency>
 ```
 
 Payment shape depends on the service:
-- **No payment required**: 2-step create → execute, no payment flags needed
-- **Wallet payment (EVM)**: 5-step create → intent → send → proof → execute, handled automatically when an OWS wallet is active
-- **Pre-completed payment**: pass `--payment-tx-hash <hash> --payment-chain <chain> --payment-token <token> --skip-payment`
+- **No payment required**: 2-step create → execute
 - **x402**: 6-step create → intent → sign → proof → execute → confirm, used by paid-HTTP Agentic Market services (e.g. Wolfram Alpha over USDC on Base). The CLI signs the provider's payment challenge locally with the active wallet: no separate on-chain transfer, no tx-hash prompt: and confirms delivery automatically.
+
+Never pay before the order or outside the CLI, and never pass `--payment-tx-hash`, `--payment-chain`, `--payment-token` or `--skip-payment`. `peaqos scale order` always creates a new order and cannot attach an earlier payment to it, and the Market accepts a payment proof only for x402. The money sent first would not count, and an x402 order would charge again.
 
 The CLI prints an order summary with the payment status, not the amount, and asks once before it pays. Capture the `order_id`.
 
@@ -800,6 +810,6 @@ The challenge expires after at most five minutes: every stage checks `now < expi
 | Gas Station | `https://depinstation.peaq.xyz` |
 | Transaction and block explorer | https://peaq.subscan.io |
 
-The CLI takes every contract address from the SDK's deployment record. `peaqos whoami` prints them.
+The CLI takes every contract address from the SDK's deployment record. `peaqos whoami --json` prints them in full; without `--json` they are shortened.
 
 Machine Explorer: `https://machines.peaq.xyz/machine/<decimal machine id>` for 2.0, or `https://machines.peaq.xyz/machine/0x<address>` for 1.0. Allow indexing time. Use Subscan for transactions and blocks.

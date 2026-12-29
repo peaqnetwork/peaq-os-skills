@@ -27,7 +27,7 @@ Never store, echo, log, or acknowledge the value. Redirect to `peaqos init` for 
 Mainnet writes cost real money. A user who asked for testnet, or for a demo without real money, stays on testnet:
 
 - The CLI selects the network's contracts with `PEAQOS_DEPLOYMENT_ID` only. Unset means `peaq-mainnet`. `PEAQOS_NETWORK=testnet` alone does not change that, and `TOKENOMICS_DEPLOYMENT_ID` and the `*_ADDRESS` variables are ignored without a warning.
-- Before any chain command for a testnet user, run `peaqos whoami` and check all three: `Network` is testnet, `Chain ID` is 9990, and the `Deployment:` block names `agung-dev` or `agung-qa`. If it names `peaq-mainnet`, stop and fix `PEAQOS_DEPLOYMENT_ID` first. An exported variable wins over `.env`: if the file is right and `whoami` still disagrees, run `unset PEAQOS_DEPLOYMENT_ID PEAQOS_NETWORK PEAQOS_RPC_URL` and check again.
+- Before any chain command for a testnet user, run `peaqos whoami` and check all three: `Network` is testnet, `Chain ID` is 9990, and the `Deployment:` block names `agung-dev` or `agung-qa`. If it names `peaq-mainnet`, stop and fix `PEAQOS_DEPLOYMENT_ID` first. An exported variable wins over `.env`: if the file is right and `whoami` still disagrees, run `unset PEAQOS_DEPLOYMENT_ID PEAQOS_NETWORK PEAQOS_RPC_URL` and check again. If your tool starts a new shell for every command, `unset` does not last: put `env -u PEAQOS_DEPLOYMENT_ID -u PEAQOS_NETWORK -u PEAQOS_RPC_URL` in front of each `peaqos` command instead.
 - On `CHAIN_MISMATCH`, correct `PEAQOS_DEPLOYMENT_ID`. Never point a testnet user's RPC or deployment at mainnet to make an error go away.
 - Activation is not possible on the agung testnet with the current release. Activation and renewal revert there, even after a successful preview. Preview with `peaqos activate --dry-run`, say this, and stop. Never run `peaqos activate` without `--dry-run` on testnet, and never offer mainnet as the way around it.
 - `peaqos machine subscription activate` and `peaqos machine subscription renew` have no `--dry-run`. Never run them for a testnet user.
@@ -508,6 +508,7 @@ If any are missing, route back to S1 or S2 as appropriate.
 
 Collect:
 - `--service-type`: what the machine needs (e.g. `oracle.price-feed`, `compute.inference`)
+- `--agent-pairing-id`: the pairing the token belongs to. Without it the Market takes the machine's first active pairing and refuses the token of another one
 - `--pairing-token-file`: path to the saved token file
 - `--operation` (optional): specific operation (e.g. `get-latest-price`)
 - `--capabilities` (optional): required capabilities, comma-separated
@@ -521,6 +522,7 @@ Collect:
 peaqos scale search \
   --machine-id <id> \
   --service-type <type> \
+  --agent-pairing-id <pairing-id> \
   --pairing-token-file ./pairing.token \
   --operation <operation> \
   --budget-amount 5.00 \
@@ -538,9 +540,14 @@ The search table and the CLI's own question do not show the amount. Get it from 
 
 The provider sets the real charge only after the order is created, so it can be higher than the quote. Pay only quotes in USD or USDC; if a quote names another currency, stop and tell the user. Always pass the approved amount as `--budget-amount`, with the quote's currency as `--budget-currency`: the Market refuses a higher charge with `AGENT_SPEND_LIMIT_EXCEEDED`. After that error, ask for a new yes before you raise the amount. The CLI itself does not compare the two. Without `--budget-amount` the charge can go up to the pairing's limits.
 
-If `.quotes[].payment.required` is `false`, the order is free and `pricing.amount` can be empty: pass `--budget-amount 0`. oneM2M orders are always free and refuse both budget flags: leave them out there. A free order needs no yes to an amount.
+Read `.quotes[].payment.required` and `.quotes[].payment.default_rail` together. `required: false` alone does not make an order free:
+- **x402** (`true` and `x402`): a paid order. Everything above applies.
+- **Not required** (`false` and `not-required`): the Market takes no payment, and `pricing.amount` can be empty. Pass `--budget-amount 0`. oneM2M orders are always of this kind and refuse both budget flags: leave them out there. This does not mean that nobody pays. Some services bill an account outside the order, for example an Akash deployment or Walrus storage. So show the user `.quotes[].pricing.notes` and `.quotes[].payment.notes`. If one of them names a cost, billing or a funded account or wallet, or `.quotes[].pricing.mode` is `quote-required`, say that the order can cost money and that the quote does not show how much, and wait for a clear yes. Only without such a sign does the order need no yes to an amount.
+- **Anything else**, such as `external`: do not place the order, also when `required` is `false`. This command cannot finish it. Give the user the link in `.quotes[].payment.external_url` instead.
 
-For a paid order, never use `--json` or `--yes` in place of that yes: both skip the CLI's question and pay at once.
+Most services also need the request itself, such as the question for Wolfram Alpha. `peaqos scale service show <service-id> --machine-id <id> --pairing-token-file ./pairing.token --json` lists the fields of each operation. Put them in a JSON file and pass it as `--input`, with the `--operation` of the quote. A provider can charge for a request it rejects, so check the file with the user before a paid order.
+
+For an order that can cost money, never use `--json` or `--yes` in place of that yes: both skip the CLI's question and pay at once.
 
 ```
 peaqos scale order <service-id> \
@@ -549,6 +556,8 @@ peaqos scale order <service-id> \
   --pairing-token-file ./pairing.token \
   --search-id <search-id> \
   --quote-id <quote-id> \
+  --operation <operation> \
+  --input ./input.json \
   --budget-amount <approved-amount> \
   --budget-currency <currency>
 ```
@@ -557,9 +566,8 @@ The CLI shows an order summary with the payment status, not the amount, and asks
 
 Payment handling:
 - **No payment required**: CLI proceeds directly to execution (2-step flow)
-- **Wallet payment**: CLI creates a payment intent, sends the transfer, submits proof, then executes (5-step flow). OWS wallets handle EVM payments automatically.
-- **Pre-completed payment**: pass `--payment-tx-hash`, `--payment-chain`, `--payment-token` with `--skip-payment` if payment was handled externally
 - **x402**: for paid-HTTP Agentic Market services (e.g. Wolfram Alpha over USDC on Base) the CLI runs a 6-step flow: create → intent → sign → proof → execute → confirm. It signs the provider's payment challenge locally with the active wallet and there is **no separate on-chain transfer and no tx-hash prompt**; delivery confirms automatically at step 6. The provider charges the signed amount even if it rejects the `--input`. If execution fails after the proof step, run `peaqos scale order status <order-id>` and check whether the payment authorization is held: do **not** re-pay; consult the platform before any retry.
+- **Anything else**: never pay before the order or outside the CLI, and never pass `--payment-tx-hash`, `--payment-chain`, `--payment-token` or `--skip-payment`. `peaqos scale order` always creates a new order and cannot attach an earlier payment to it, and the Market accepts a payment proof only for x402. The money sent first would not count, and an x402 order would charge again. If the CLI asks for a transaction hash or wants to send a transfer, stop.
 
 Capture `order_id` from output.
 
