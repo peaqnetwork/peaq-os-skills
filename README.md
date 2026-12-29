@@ -18,7 +18,7 @@ Auto-detects your installed agent (Claude Code, Cursor, Windsurf) and installs t
 
 | Skill | What it does |
 |-------|-------------|
-| `peaqos` | Economics 2.0 activation, lifecycle, MCR, monetization, and staged Solana mainnet onboarding |
+| `peaqos` | Everything the `peaqos` CLI does: machine activation on peaq and Solana, lifecycle and subscriptions, events and MCR, monetization, Stream data sales, Verify reads, and the Machine Market (paused) |
 
 More skills coming as peaqOS expands.
 
@@ -28,9 +28,9 @@ More skills coming as peaqOS expands.
 
 - Node.js ≥ 18
 - Python ≥ 3.10
-- [`peaq-os-cli`](https://github.com/peaqnetwork/peaq-os-cli-py) 0.1.5 or newer installed
-- Solana onboarding also needs the `[solana,ows]` extras: `pip install -U 'peaq-os-cli[solana,ows]'`. The skill checks for the terminal-first flow (`activate --help` lists `--max-in`) before proceeding.
-- For OWS encrypted key storage: `pip install "peaq-os-sdk[ows]"`
+- [`peaq-os-cli`](https://pypi.org/project/peaq-os-cli/) 0.1.5 or newer: `pip install -U peaq-os-cli`
+- For encrypted wallets: `pip install -U 'peaq-os-cli[ows]'`
+- For Solana: `pip install -U 'peaq-os-cli[solana,ows]'`
 
 ---
 

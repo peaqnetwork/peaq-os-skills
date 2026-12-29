@@ -1,7 +1,7 @@
 # Decision Tree: Architecture Questionnaire
 
 Routes an operator to the right onboarding architecture based on 5 questions.
-Read this file at runtime and run the questions via `AskUserQuestion`, one per turn.
+Ask the questions one per turn, with your question tool if you have one.
 
 ---
 
@@ -51,26 +51,26 @@ Ask these verbatim. Don't paraphrase: the wording maps directly to the matrix ro
 
 12 canonical Q1–Q4 tuples → architecture. Q5 routes wallet setup independently (Phase 5).
 
-| Row | Q1 | Q2 | Q3 | Q4 | Architecture | Trust Level | Notes |
-|-----|----|----|----|----|-------------|-------------|-------|
-| 1 | C (Cloud VM) | A (Cloud) | A (Always) | A (Root) | **A: Self-owned** | L1 | Machine holds its own key; signs everything on-device |
-| 2 | C (Cloud VM) | A (Cloud) | A (Always) | B (Service) | **A: Self-owned** | L1 | Deploy SDK as a sidecar service |
-| 3 | B (Edge GW) | B (On-prem) | A (Always) | A (Root) | **A: Self-owned** | L1 | Gateway has reliable connectivity and root access |
-| 4 | B (Edge GW) | B (On-prem) | B (Intermittent) | A (Root) | **A: Self-owned** | L1 | Buffer events locally; flush when online |
-| 5 | A (IoT sensor) | B (On-prem) | A (Always) | A (Root) | **A: Self-owned** | L1 | Sensor has root and always-on: self is simpler |
-| 6 | A (IoT sensor) | B (On-prem) | B (Intermittent) | A (Root) | **B: Machine-owned, operator-controlled** | L2 | Intermittent; operator gateway relays events |
-| 7 | A (IoT sensor) | C (Customer) | B–D (Any) | B–C (Service/BB) | **B: Machine-owned, operator-controlled** | L2 | No root on customer device; operator controls key |
-| 8 | D (Robot) | B–C (On-prem/Cust) | A (Always) | A (Root) | **A: Self-owned** | L1 | Robot with root and connectivity: self is fine |
-| 9 | D (Robot) | D (Mobile) | B (Intermittent) | A (Root) | **A: Self-owned** | L1 | Buffer + flush; robot holds its own key |
-| 10 | E (Consumer) | C (Customer) | A–B (Any) | C (Black box) | **B: Machine-owned, operator-controlled** | L2 | Consumer device; operator manages key externally |
-| 11 | Any | E (Air-gap) | D (Offline) | Any | **B: Machine-owned, operator-controlled** | L2 | Batch relay: proxy uploads collected events |
-| 12 | Any | Any | Any | C (Black box) | **B: Machine-owned, operator-controlled** | L2 | No code execution on device → proxy always |
+| Row | Q1 | Q2 | Q3 | Q4 | Architecture | Notes |
+|-----|----|----|----|----|-------------|-------|
+| 1 | C (Cloud VM) | A (Cloud) | A (Always) | A (Root) | **A: Self-owned** | Machine holds its own key; signs everything on-device |
+| 2 | C (Cloud VM) | A (Cloud) | A (Always) | B (Service) | **A: Self-owned** | Deploy SDK as a sidecar service |
+| 3 | B (Edge GW) | B (On-prem) | A (Always) | A (Root) | **A: Self-owned** | Gateway has reliable connectivity and root access |
+| 4 | B (Edge GW) | B (On-prem) | B (Intermittent) | A (Root) | **A: Self-owned** | Buffer events locally; flush when online |
+| 5 | A (IoT sensor) | B (On-prem) | A (Always) | A (Root) | **A: Self-owned** | Sensor has root and always-on: self is simpler |
+| 6 | A (IoT sensor) | B (On-prem) | B (Intermittent) | A (Root) | **B: Machine-owned, operator-controlled** | Intermittent; operator gateway relays events |
+| 7 | A (IoT sensor) | C (Customer) | B–D (Any) | B–C (Service/BB) | **B: Machine-owned, operator-controlled** | No root on the customer device; the operator host runs the CLI and holds the key files |
+| 8 | D (Robot) | B–C (On-prem/Cust) | A (Always) | A (Root) | **A: Self-owned** | Robot with root and connectivity: self is fine |
+| 9 | D (Robot) | D (Mobile) | B (Intermittent) | A (Root) | **A: Self-owned** | Buffer + flush; robot holds its own key |
+| 10 | E (Consumer) | C (Customer) | A–B (Any) | C (Black box) | **B: Machine-owned, operator-controlled** | Consumer device; the operator host runs the CLI and holds the key files |
+| 11 | Any | E (Air-gap) | D (Offline) | Any | **B: Machine-owned, operator-controlled** | Batch relay: proxy uploads collected events |
+| 12 | Any | Any | Any | C (Black box) | **B: Machine-owned, operator-controlled** | No code execution on device → proxy always |
 
 ---
 
 ## Ownership rights
 
-Architecture A is self-owned: the configured signer signs, owns and pays. Architecture B is machine-owned, operator-controlled: `--for 0xMachine --machine-key ./machine.key`. The machine signs, owns and pays gas and bond; the configured operator becomes controller and signs nothing during activation. Trust levels in the matrix stay unchanged.
+Architecture A is self-owned: the configured signer signs, owns and pays. Architecture B is machine-owned, operator-controlled: `--for 0xMachine --machine-key ./machine.key`. The machine signs, owns and pays gas and bond; the configured operator becomes controller and signs nothing during activation.
 
 | Role | Can | Cannot |
 |------|-----|--------|
@@ -94,11 +94,10 @@ Only the owner can transfer. A transfer retains the controller and does not chec
 ## Edge cases
 
 **Mixed fleet** (some machines root-accessible, some black-box):
-→ Recommend B for the fleet as a whole. Operator manages all keys centrally.
-Simpler operationally than running two architectures.
+→ Recommend B for the fleet as a whole: one way of working instead of two.
 
 **Machine not built yet (Q4 = D)**:
-→ Ask whether they plan to have root access. If yes → A. If uncertain → B (easier to migrate A→B later than B→A).
+→ Ask whether they plan to have root access. If yes → A. If uncertain → B.
 
 **Machine changes class over time** (dev device becomes production black-box):
 → Machine identity is permanent. The owner can set a separate DID controller without transferring the private key. Transferring the NFT retains that controller.
@@ -107,11 +106,10 @@ Simpler operationally than running two architectures.
 → Phase 11 (mainnet only). The matrix does not apply: a Solana owner wallet owns the machine and pays the bond on Solana, and a peaq operator wallet registers that owner wallet on peaq once. Machine-key mode (`--for`, `--machine-key`) does not exist on Solana.
 
 **Wants a Verify chip record (hardware attestation)**:
-→ Only an Infineon OPTIGA Trust M Express secure element (CA306 chain) on a peaq-homed machine qualifies. The chip signs on the device and the current DID controller signs the controller message, so in B the operator signs that step. The architecture choice does not change; chip preflight runs later in Phase 12 and does not change the trust level in the matrix.
+→ Only an Infineon OPTIGA Trust M Express secure element (CA306 chain) on a peaq-homed machine qualifies. The chip signs on the device and the current DID controller signs the controller message, so in B the operator signs that step. The architecture choice does not change; chip preflight runs later in Phase 12.
 
 **Q5 = C (KMS/hardware)**:
-→ Acknowledge the instinct. v1 of this skill supports hot keys only.
-Provide the `GUIDE.md#admin-wallet-options` reference and offer a throwaway hot key for now with a rotation reminder.
+→ The CLI cannot sign with a KMS, hardware wallet or multisig. Offer an OWS wallet (`GUIDE.md#admin-wallet-options`, W2.5) or stop here. Never suggest a raw key as a stand-in.
 
 ---
 
@@ -124,15 +122,10 @@ Why:
 - <1-2 lines from matrix "Notes" column>
 - <1 line on what the operator actually does differently>
 
-Trust Level: <L1|L2>
-
 Operationally:
 - Where the SDK/CLI runs: <on-device (A) | operator host (B)>
-- Who signs events: <machine EOA (A) | operator EOA (B)>
-- Key custody: <machine holds its own key (A) | operator holds machine key (B)>
+- Who owns the machine and pays the bond: <your configured signer (A) | the machine wallet (B)>
+- Who signs events: <your configured signer (A) | the operator as DID controller (B)>
 
 Runner-up: <B|A>: switch if <trigger condition from tie-breaker or edge case>
 ```
-
-For Architecture C (Smart Account / ERC-4337): v2: recommend A for now, can migrate later.
-For Architecture D (Third-party attestation / Trust L3): v2: onboard with A or B at L1/L2 for now.

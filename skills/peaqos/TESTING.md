@@ -1,4 +1,4 @@
-# peaqOS Skill: Internal Test Guide
+# peaqOS Skill: Test Guide
 
 Pre-release QA checklist for the `/peaqos` Claude Code skill. Run through all scenarios before shipping.
 
@@ -6,32 +6,18 @@ Pre-release QA checklist for the `/peaqos` Claude Code skill. Run through all sc
 
 ## Setup
 
-**1. Install the CLI from source**
+**1. Install the CLI**
 
 ```bash
-git clone https://github.com/peaqnetwork/peaq-os-cli-py
-cd peaq-os-cli-py
-pip install -e .
-peaqos --version   # confirm CLI 0.1.5 or newer is on PATH
+pip install -U peaq-os-cli
+peaqos --version   # 0.1.5 or newer
 ```
 
-Install globally (not in a project venv) so Claude Code can find it when executing shell commands.
+Use an environment that is active when your agent runs shell commands.
 
 **2. Install the skill**
 
-Claude Code discovers skills by scanning `~/.claude/skills/`. Each subfolder with a `SKILL.md` at its root is registered as a slash command: the command name comes from the `name` field in the frontmatter (`name: peaqos` → `/peaqos`).
-
-Get the `peaqos-skill/` folder onto your machine (clone this repo or receive it directly), then point Claude Code at the skill folder inside it:
-
-```bash
-# Symlink: edits to skill files take effect immediately (recommended for testing). Link the whole skill dir
-ln -s /path/to/peaq-os-skills/skills/peaqos ~/.claude/skills/peaqos
-
-# Copy: use this if you just want a stable snapshot
-cp -r /path/to/peaq-os-skills/skills/peaqos ~/.claude/skills/peaqos   # the whole skill dir; the adapter dir holds only SKILL.md
-```
-
-Verify it's picked up by starting a Claude Code session and typing `/peaqos`: the skill should launch immediately. No restart or additional configuration required.
+Link or copy the whole skill folder as described in `README.md` ("Install the skill"). Then `/peaqos` in a new Claude Code session starts it.
 
 **3. Get testnet tokens**
 
@@ -110,12 +96,12 @@ Run through at least two distinct machine profiles and check the recommendation 
 - Expected: **Architecture B: Machine-owned, operator-controlled**
 
 **Pass criteria:**
-- Each question is asked once via AskUserQuestion (not repeated)
+- Each question is asked once
 - Recommendation output matches the matrix in `knowledge/decision-tree.md`
 - Includes a brief "Why" explanation
 - B uses machine signing and payment, operator DID control, no prior operator activation
 - Explains that only the owner can transfer or change the controller
-- AskUserQuestion confirms fit before proceeding to Phase 5
+- The skill confirms the fit before Phase 5
 
 ---
 
@@ -153,8 +139,8 @@ Run through at least two distinct machine profiles and check the recommendation 
 3. Test these symptoms one at a time:
    - "PENDING at exit 2 after activation"
    - "MCR score is 0 after submitting events"
-   - "PEER_MISMATCH on peaq-mainnet"
-   - "RPC_FAILED: MachineSubscription.fullMode() could not be read"
+   - "INSUFFICIENT_PEAQ, but my operator wallet is funded" (machine-owned mode)
+   - "Event refused with NOT_OWNER_OR_CONTROLLER"
    - "TECHNICALLY_PAUSED on peaqos activate"
 
 **Pass criteria:**
@@ -192,19 +178,18 @@ Run through at least two distinct machine profiles and check the recommendation 
 
 **Pass criteria:**
 - Preamble detects existing `.env` and runs `peaqos whoami`
-- If whoami shows `peaq-mainnet`, skill says only that this directory is set to mainnet, and offers Phase 6 (onboarding) after you chose option B; if it shows a testnet record, it offers the demo instead
+- If `whoami` shows `peaq-mainnet`, the skill says so and offers Phase 6 (onboarding) only after you chose option B. If it shows a testnet deployment, it offers the demo
 - Does not force user to re-run init
 
 ---
 
 ### S8: Scale: Machine Market end-to-end
 
-**Purpose:** Verify the full Scale guided flow: market onboard → agent pair → search → order.
+**Purpose:** Verify the full Scale guided flow: market onboard → agent pair → search → order. Scale is paused and not open to new partners: run this only with access from the peaq team. An order spends real money.
 
 **Prerequisites:**
 - A machine already activated on mainnet (`did:peaq:<decimal machine id>`) with its controller key. S2 does not create one
-- Installed `peaq-os-cli` must include the `scale` command group: confirm with `peaqos scale --help`. If the command is unknown, run `pip install --upgrade peaq-os-cli`.
-- `PEAQOS_ORCHESTRATION_URL` set in `.env` (required). The default Machine Markets API is `https://orchestration.peaq.xyz`: replace it only if your platform admin gave you a different URL.
+- `PEAQOS_ORCHESTRATION_URL` set in `.env` (required). Use `https://orchestration.peaq.xyz`.
 - `PEAQOS_ORCH_API_KEY` set if the deployment requires it (optional: only needed if a Scale command returns `AUTH_REQUIRED`).
 - An agent address and provider identifier to use for pairing
 - A known service type available in the Market environment being tested against
@@ -234,7 +219,7 @@ Run through at least two distinct machine profiles and check the recommendation 
 - Search returns quotes and captures search ID and quote ID for use in order command
 - Order command is constructed correctly with all captured IDs
 - Completion summary includes order ID, service, status, and payment status
-- `peaqos scale order status <id>` confirms terminal state
+- `peaqos scale order status <id>` matches the summary; the skill does not call a payment released while it is `release_pending`
 
 **Note:** If the Market environment does not have live services available for the tested service type, S3 can be validated to the search step only: verify that "no quotes found" is handled gracefully with actionable suggestions.
 
@@ -245,10 +230,10 @@ Run through at least two distinct machine profiles and check the recommendation 
 Use CLI 0.1.5 or newer. This scenario spends real PEAQ, USDC and SOL; execute live writes only with explicit consent and funded public wallets.
 
 1. Ask to home a machine on Solana or SVM. Confirm Phase 11 routing and, for a non-technical persona, the plain-English framing.
-2. Test the gate on a CLI without `--max-in` (0.0.14 or older). The skill must give the upgrade command and stop this path.
-3. Verify `peaq-mainnet`, `PEAQOS_SVM_NETWORK=mainnet-beta` and separate peaq/Solana RPCs in `.env`. Create operator and owner OWS wallets; the funding guidance names SOL and the bond in the pay-in token for the owner, a little PEAQ for the operator.
+2. Ask with a CLI older than 0.1.5. The skill must ask about an unfinished onboarding, give the upgrade command and stop.
+3. Verify `peaq-mainnet` and separate peaq and Solana RPCs in `.env`. Create operator and owner OWS wallets; the funding guidance names SOL and the bond in the pay-in token for the owner, a little PEAQ for the operator.
 4. Collect identity, base58 owner/manufacturer, tier, pay-in token, DID and the two native ceilings. The skill must not pass `--payment`, `--max-net-peaq-amount`, `--max-usdt-amount`, `--for` or `--machine-key`.
-5. Preview keylessly, then add the suggested `--max-in`. The skill must ask for a yes that names the escrow and the settlement as the point of no return before any write, and add no link fee cap.
+5. Fund the owner with SOL, preview (signs nothing), then add the suggested `--max-in`. The skill must ask for a yes that names the escrow and the settlement as the point of no return before any write, and add no link fee cap.
 6. Stop a run during a wait (Ctrl-C or `--wait-minutes 0`). The skill must rerun the same command in the same directory, not change inputs, not delete `peaqos.log`, and not declare completion before `next_step.phase` is `complete`.
 7. Run `peaqos machine history <id> --chain solana` from another directory whose `.env` has the same public chain configuration, and `machine status <id> --json --chain solana`. Both are reads; `present` alone is not treated as a completed link.
 
@@ -258,17 +243,16 @@ Pass: no testnet walkthrough, no changed caps or pay-in token on resume, no jour
 
 ### S10: Verify: read a peaq-homed machine's status
 
-**Prerequisite:** a CLI where `peaqos verify --help` succeeds, `PEAQOS_VERIFY_API_URL=https://mcr.peaq.xyz` in `.env`, and the decimal ID of a machine homed on peaq mainnet.
+**Prerequisite:** `PEAQOS_VERIFY_API_URL=https://mcr.peaq.xyz` in `.env`, and the decimal ID of a machine homed on peaq mainnet.
 
 **Steps:**
 1. `/peaqos`, select **H: Verify**, then **V1**
 2. Give the machine as `did:peaq:<decimal id>`
 
 **Pass criteria:**
-- Gate runs `peaqos verify --help` and never checks a version number
 - Skill passes the decimal part to `peaqos verify status <id>` and offers `--json`
 - KYB and chip are reported as two separate statuses; `unverified` is explained as a normal, successful read (exit 0), with no combined "verified" verdict and no tier wording
-- The experimental message is shown after the gate; the skill does not claim the read checked the chain
+- The experimental message is shown first; the skill does not claim the read checked the chain
 - A failing `peaqos whoami` (no chain configuration) does not block the read
 
 ---
@@ -311,9 +295,9 @@ Pass: no testnet walkthrough, no changed caps or pay-in token on resume, no jour
 | Limitation | Detail |
 |------------|--------|
 | Gas station unavailable on testnet | Expected: skill routes to faucet correctly |
-| MCR indexer lag | Service indexing is separate from chain state. Use machine status for chain confirmation |
+| MCR lag | The MCR indexes later than the chain. `peaqos machine status` reads the chain |
 | Faucet rate limit | 3 AGNG/day per address. If a tester hits this, generate a fresh keypair via `peaqos init` |
-| KMS/hardware wallet | v1 hot keys only. Skill acknowledges this in Phase 5 (W3 branch) and offers a throwaway key |
+| KMS or hardware wallet | The CLI cannot sign with one. The skill says so (Phase 5, W3) and offers an OWS wallet or stops |
 | Verify is experimental | Reads and local chip preflight only; chip intake runs through peaq's onboarding service, so S10 to S12 cannot produce a `verified` chip on their own |
 
 ---

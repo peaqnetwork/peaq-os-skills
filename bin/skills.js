@@ -12,8 +12,8 @@ function printHelp() {
 @peaqos/skills — Agent skill installer for peaqOS
 
 Usage:
-  npx @peaqos/skills add <skill> [options]
-  npx @peaqos/skills list
+  node bin/skills.js add <skill> [options]
+  node bin/skills.js list
 
 Commands:
   add <skill>   Install a skill to your agent
@@ -25,9 +25,9 @@ Options:
   --help           Show this help message
 
 Examples:
-  npx @peaqos/skills add peaqos
-  npx @peaqos/skills add peaqos --agent cursor
-  npx @peaqos/skills add peaqos --agent claude-code
+  node bin/skills.js add peaqos
+  node bin/skills.js add peaqos --agent cursor
+  node bin/skills.js add peaqos --agent claude-code
 `);
 }
 
@@ -63,7 +63,7 @@ if (command === 'add') {
   const opts = parseArgs(args.slice(1));
 
   if (!opts.skill) {
-    console.error('Error: skill name required. Usage: npx @peaqos/skills add <skill>');
+    console.error('Error: skill name required. Usage: node bin/skills.js add <skill>');
     process.exit(1);
   }
 

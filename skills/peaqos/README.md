@@ -1,6 +1,6 @@
 # peaqOS Skill
 
-A framework-agnostic agent skill that onboards machine operators to [peaqOS](https://peaq.xyz) using Economics 2.0. It guides you through the full setup using the `peaqos` CLI: giving your machine a permanent on-chain identity (peaqID), an ownership NFT, and a Machine Credit Rating (MCR) built from verified event history.
+A framework-agnostic agent skill that helps machine operators to run [peaqOS](https://peaq.xyz). It guides you through the full setup using the `peaqos` CLI: giving your machine a permanent on-chain identity (peaqID), an ownership NFT, and a Machine Credit Rating (MCR) built from verified event history.
 
 Onboards machines on **mainnet**. On the **agung testnet** it covers setup and an activation preview; activation is not possible there with the current release. Ships with adapters for Claude Code, Cursor, and Windsurf out of the box: porting to other agent frameworks requires only a thin adapter file.
 
@@ -12,11 +12,11 @@ Invoke `/peaqos` in Claude Code and the skill will:
 
 - **Demo mode**: set up a wallet on the testnet and preview an activation, step by step, without real money
 - **Real onboarding**: ask five questions about your machine and deployment, recommend the right architecture (self-owned or machine-owned, operator-controlled), then activate in one transaction and verify with machine status
-- **Solana onboarding**: home a machine on Solana mainnet in seven stages from one command (register the owner on peaq once, pay the bond on Solana in PEAQ or USDC, mint the machine, link it back to peaq through peaq's Trust Validator node), resume a stopped run from `peaqos.log`, and list every transaction with `peaqos machine history`. Requires `peaq-os-cli` 0.1.5 or newer with the `[solana,ows]` extras.
+- **Solana onboarding**: home a machine on Solana mainnet in seven stages from one command (register the owner on peaq once, pay the bond on Solana in PEAQ or USDC, mint the machine, link it back to peaq through peaq's Trust Validator node), resume a stopped run from `peaqos.log`, and list every transaction with `peaqos machine history`. Needs the `[solana,ows]` extras.
 - **Fleet management**: manage lifecycle, subscriptions, ownership and DID; check MCR and submit events
-- **Scale / Machine Market**: register a machine in the Market, pair an AI agent, search for services, place and manage orders (confirm or dispute delivery), including x402 pay-per-request services
-- **Verify** (experimental): read a machine's KYB and chip status with `peaqos verify status`, and build local chip preflight evidence for peaq's onboarding service with `peaqos verify chip` (Infineon OPTIGA Trust M Express, peaq-homed machines). Needs a CLI where `peaqos verify --help` works and `PEAQOS_VERIFY_API_URL=https://mcr.peaq.xyz`
-- **Stream / data sales**: package machine data into signed, encrypted chunks, grant or auto-deliver buyer access after payment, and pay for / decrypt purchased data (CLI 0.0.9+)
+- **Scale / Machine Market** (paused: not open to new partners yet): register a machine in the Market, pair an AI agent, search for services, place and manage orders (confirm or dispute delivery), including x402 pay-per-request services
+- **Verify** (experimental): read a machine's KYB and chip status with `peaqos verify status`, and build local chip preflight evidence for peaq's onboarding service with `peaqos verify chip` (Infineon OPTIGA Trust M Express, peaq-homed machines).
+- **Stream / data sales**: package machine data into signed, encrypted chunks, grant or auto-deliver buyer access after payment, and pay for / decrypt purchased data
 - **Troubleshooting**: diagnose common failures (funding, activation errors, MCR lag, key mismatches, Scale auth, Stream key/decryption errors) and walk you through the fix
 
 Adapts its language to your background: concise and direct for developers, plain English with narrated steps for hobbyists and first-timers.
@@ -38,7 +38,7 @@ Adapts its language to your background: concise and direct for developers, plain
 ```bash
 python3 -m venv .peaqos-env
 source .peaqos-env/bin/activate
-pip install peaq-os-cli
+pip install -U peaq-os-cli
 peaqos --version
 ```
 
@@ -66,13 +66,13 @@ Then invoke it from any Claude Code session:
 
 **Other agent frameworks**
 
-Load `AGENT-PROMPT.md` as the agent's system prompt or instructions. Make the `knowledge/` files and `GUIDE.md` accessible to the agent (as tool-readable files or injected context). Implement the interactive questioning steps using your framework's input primitives. No other changes are needed: all logic lives in `AGENT-PROMPT.md` and the knowledge files.
+Load `AGENT-PROMPT.md` as the agent's system prompt or instructions. Make the `knowledge/` files and `GUIDE.md` accessible to the agent (as tool-readable files or injected context). Ask the questions with your framework's own input tools.
 
 ---
 
 ## Quick command reference
 
-These are the underlying commands. In activation rows, `...` means the required flags: `--machine-type`, `--credential-subject-hex`, `--manufacturer`, `--tier` and `--did-document`. See `GUIDE.md#activation` for a complete example. `PEAQOS_DEPLOYMENT_ID` selects the network for every command except the payments of `scale order` and `stream pay`, which spend real money on the chain they name: `peaq-mainnet`, or `agung-dev` / `agung-qa` on testnet. Unset means `peaq-mainnet`; the CLI ignores `TOKENOMICS_DEPLOYMENT_ID` and the contract address variables.
+These are the underlying commands. In activation rows, `...` means the required flags: `--machine-type`, `--credential-subject-hex`, `--manufacturer`, `--tier` and `--did-document`. See `GUIDE.md#activation` for a complete example. `PEAQOS_DEPLOYMENT_ID` selects the network for every command except the payments of `scale order` and `stream pay`, which spend real money on the chain they name: `peaq-mainnet`, or `agung-dev` / `agung-qa` on testnet. Unset means `peaq-mainnet`.
 
 | Goal | Command |
 |------|---------|
@@ -98,7 +98,7 @@ These are the underlying commands. In activation rows, `...` means the required 
 | Confirm order delivery | `peaqos scale order received <order-id> --pairing-token-file ./pairing.token` |
 | Dispute an order | `peaqos scale order dispute <order-id> --reason "<reason>" --pairing-token-file ./pairing.token` |
 | List orders for a machine | `peaqos scale order list --machine-id mach_<id>` |
-| Package data for sale | `peaqos stream publish --input <file> --output-dir ./out --owner-public-key 0x<64hex> --operator-public-key 0x<64hex> --machine-public-key 0x<64hex> --signing-key-file ./ed25519.key --machine-did <machine-did> --machine-key-id "<machine-did>#keys-1"` (`did:peaq:<decimal id>` for a 2.0 machine) |
+| Package data for sale | `peaqos stream publish --input <file> --output-dir ./out --owner-public-key 0x<64hex> --operator-public-key 0x<64hex> --machine-public-key 0x<64hex> --signing-key-file ./ed25519.key --machine-did <machine-did> --machine-key-id "<machine-did>#keys-1"` (`did:peaq:<decimal machine id>`) |
 | Grant a buyer access | `peaqos stream grant --chunk-dir ./out --buyer-public-key 0x<64hex> --buyer-id <buyer-did> --owner-private-key-file ./owner.key --output-dir ./buyer-access` |
 | Auto-deliver after payment | `peaqos stream distribute --chunk-dir ./out --owner-private-key-file ./owner.key --confirmation-url <url> --order-id <id> --delivery s3 --s3 s3://bucket/prefix/` |
 | Pay for data | `peaqos stream pay --seller-address <addr> --amount <amt> --chain <peaq\|base\|solana> --order-id <id>` (add `--rpc-url <url>`: required for `base` and `solana`) |
@@ -112,7 +112,7 @@ These are the underlying commands. In activation rows, `...` means the required 
 ## Skill structure
 
 ```
-peaqos-skill/
+peaqos/
 ├── AGENT-PROMPT.md               # Framework-agnostic orchestration (12-phase logic, routing, security)
 ├── SKILL.md                      # Root skill entry (mirrors the Claude Code adapter)
 ├── TESTING.md                    # Manual test plan
@@ -162,11 +162,11 @@ peaqos-skill/
 
 ## Troubleshooting
 
-See `knowledge/troubleshooting.md` for a full symptom → cause → fix reference. Common issues:
+See `knowledge/troubleshooting.md` for all symptoms and fixes. Common issues:
 
 - **`peaqos` not found** → activate your venv: `source .peaqos-env/bin/activate`
 - **Balance insufficient on testnet** → use the agung faucet, then re-run the preview with `--skip-funding --dry-run`
-- **MCR shows `Provisioned` after activation**: allow indexing time and inspect event receipts. Use `machine status` to confirm activation independently.
+- **MCR shows `Provisioned` after activation**: normal, a rating needs enough events over time. `peaqos machine status` confirms the activation.
 - **`PENDING`, exit 2**: retain `peaqos.log` and rerun the same command to reconcile. Never submit a replacement.
 
 ---

@@ -1,15 +1,14 @@
 ---
 name: peaqos
 description: |
-  Onboard machines and manage fleets with peaqOS (peaq-os-cli 0.1.5 or newer,
-  Economics 2.0), including Solana/SVM onboarding on mainnet. Use it when someone asks to register a
-  machine on peaq, get a peaqID or Machine NFT, manage lifecycle, subscriptions,
+  Onboard machines and manage fleets with peaqOS (peaq-os-cli 0.1.5 or newer),
+  including Solana/SVM onboarding on mainnet. Use it when someone asks to register a machine on peaq, get a peaqID or Machine NFT, manage lifecycle, subscriptions,
   DID or monetization, submit events, check an MCR score, manage a DePIN fleet,
-  or connect a machine to the Machine Market. Covers Scale (market registration,
+  or connect a machine to the Machine Market. Covers Scale (paused; market registration,
   agent pairing, service search, market orders incl. x402), Stream (signed
   encrypted data chunks, buyer access after payment, paying for and decrypting
-  data) on mainnet, setup and activation previews on agung testnet, and experimental Verify (CLI 0.0.14+; KYB and chip
-  status reads, chip preflight evidence) on peaq mainnet only. Invoke on any
+  data) on mainnet, setup and activation previews on agung testnet, and
+  experimental Verify (KYB and chip status reads, chip preflight evidence) on peaq mainnet only. Invoke on any
   mention of peaqOS, peaqID, MCR, machine registration, DePIN onboarding, the
   peaqos CLI, Machine Market, Scale, agent pairing, market orders, Stream,
   machine data sales, x402, Verify, KYB or chip attestation.

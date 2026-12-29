@@ -1,6 +1,6 @@
 {
   "name": "peaqos",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Drive peaqOS machine activation, lifecycle, subscriptions, DID management, MCR, monetization, Scale, Stream, Solana onboarding and experimental Verify reads and chip preflight from the peaqos CLI. Needs CLI 0.1.5 or newer. Supports peaq mainnet, and setup and activation previews on agung testnet; activation is not possible on the testnet.",
   "entrypoint": "AGENT-PROMPT.md",
   "capabilities_required": [
@@ -25,9 +25,8 @@
   "cli_dependency": {
     "package": "peaq-os-cli",
     "pypi": true,
-    "install_from_source": "https://github.com/peaqnetwork/peaq-os-cli-py",
     "python_min": "3.10",
-    "notes": "Requires CLI 0.1.5 or newer and Python 3.10 or newer. Solana onboarding also needs the extras: pip install -U 'peaq-os-cli[solana,ows]'. If a command group is missing, upgrade with pip install -U peaq-os-cli. Check the Solana gate before onboarding."
+    "notes": "Requires CLI 0.1.5 or newer and Python 3.10 or newer. Solana onboarding also needs the extras: pip install -U 'peaq-os-cli[solana,ows]'."
   },
   "keywords": [
     "peaq",
