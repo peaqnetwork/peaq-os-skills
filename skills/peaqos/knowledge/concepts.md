@@ -59,9 +59,9 @@ than "here's the blockchain proof" (onchain) or "my tamper-proof chip signed thi
 
 ---
 
-## Verify {#verify}
+## Verify
 
-**Technical:** Verify is peaq's attestation layer for machines, experimental in v1. It keeps two independent records per machine in the `AttestationRegistry` on peaq (this release covers peaq mainnet Verify only, and mainnet Verify is EVM-only), read through the Verify API (`GET /v1/verify/machines/{machineId}`), the SDKs and `peaqos verify status`:
+**Technical:** Verify is peaq's attestation layer for machines, experimental in v1. It keeps two independent records in the `AttestationRegistry` on peaq, one for the operator address (`kyb`) and one for the machine ID (`chip`) (this release covers peaq mainnet Verify only, and mainnet Verify is EVM-only), read through the Verify API (`GET /v1/verify/machines/{machineId}`), the SDKs and `peaqos verify status`:
 
 | Topic | Recorded on | A `verified` record means |
 |-------|-------------|---------------------------|
@@ -80,7 +80,7 @@ Verify attests the machine, not individual events. It does not change the MCR sc
 
 ## Solana home
 
-**Technical:** `peaqos activate --chain solana` creates the machine's identity record, DID document and Machine NFT as Solana accounts owned by a Solana owner key. The bond is escrowed and settled on Solana in PEAQ or USDC and booked on peaq, where the subscription and the MCR stay. peaq's Trust Validator node carries the credit, status and link messages between the chains. A peaq operator wallet registers the owner wallet on peaq once and receives the machine's points and revenue there.
+**Technical:** `peaqos activate --chain solana` creates the machine's identity record, DID document and Machine NFT as Solana accounts that name a Solana key as owner. The bond is escrowed and settled on Solana in PEAQ or USDC and booked on peaq, where the subscription and the MCR stay. peaq's Trust Validator node carries the credit, status and link messages between the chains. A peaq operator wallet registers the owner wallet on peaq once and receives the machine's points and revenue there.
 
 **Plain English:** The machine lives on Solana, its subscription and credit rating stay on peaq. One wallet on each chain: the Solana one pays the bond and owns the machine, the peaq one signs a one-time registration. Once the bond is settled it cannot be cancelled.
 

@@ -47,7 +47,7 @@ Ask these verbatim. Don't paraphrase: the wording maps directly to the matrix ro
 
 ---
 
-## Recommendation Matrix {#recommendation-matrix}
+## Recommendation Matrix
 
 12 canonical Q1–Q4 tuples → architecture. Q5 routes wallet setup independently (Phase 5).
 
@@ -113,7 +113,7 @@ Only the owner can transfer. A transfer retains the controller and does not chec
 
 ---
 
-## Output format for Phase 4 {#output-format-for-phase-4}
+## Output format for Phase 4
 
 ```
 Recommended architecture: <A|B>

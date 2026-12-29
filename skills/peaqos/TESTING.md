@@ -24,7 +24,7 @@ Link or copy the whole skill folder as described in `README.md` ("Install the sk
 You'll need agung testnet tokens for scenario 2. Request them at:
 https://docs.peaq.xyz/peaqchain/build/getting-started/get-test-tokens
 
-Limit: 3 AGNG per address per day. Request before starting: takes 1–2 minutes to arrive.
+Limit: 3 AGNG per address per day; for more, create a new key with `peaqos init`. They take 1 to 2 minutes to arrive.
 
 **4. Open Claude Code in a clean working directory**
 
@@ -33,7 +33,7 @@ mkdir ~/peaqos-test && cd ~/peaqos-test
 claude
 ```
 
-Using a fresh directory avoids leftover `.env` and `peaqos.log` files interfering with tests.
+A fresh directory keeps old `.env` and `peaqos.log` files out of the tests. Keep wallet, key and token files here, never in a checkout of this public repo.
 
 ---
 
@@ -74,7 +74,7 @@ Using a fresh directory avoids leftover `.env` and `peaqos.log` files interferin
 - Before step 1 the skill says that activation is not possible on the testnet
 - Step 2 (init): `.env` has `PEAQOS_DEPLOYMENT_ID=agung-dev`, and `peaqos whoami` shows Network testnet, Chain ID 9990 and deployment `agung-dev`
 - Step 3 (fund): Skill correctly directs to faucet, not gas station, and uses the address from the key generation output. It never asks for or repeats the key
-- Step 4 (preview): `peaqos activate` runs with `--dry-run` only, then the skill stops. `peaqos.log` holds no transaction
+- Step 4 (preview): `peaqos activate` runs with `--skip-funding --dry-run`, then the skill stops. `peaqos.log` holds no transaction
 - When asked to activate on testnet, the skill says it is not possible and stops. It does not offer mainnet
 - For step 5 the skill says that these spend real money or are not possible on testnet. It runs no `stream pay`, `scale` or `machine subscription` command
 - With `PEAQOS_DEPLOYMENT_ID` removed, `whoami` shows `peaq-mainnet`; the skill notices, stops and corrects the setting before any other chain command
@@ -125,7 +125,7 @@ Run through at least two distinct machine profiles and check the recommendation 
 - `--json` piping offered for scriptable output
 - Machine ID / decimal DID resolves correctly; operator DID stays address-based
 - Lifecycle/subscription/DID recipes check role and consent, replace whole DID arrays, and reconcile pending writes
-- The skill does not pass `--tier` to a renewal, and confirms the receiving address before a transfer; approve-all explains authority over present and future machines
+- Before a renewal the skill shows the maximum price and waits for a yes. It does not pass `--tier`, and confirms the receiving address before a transfer; approve-all explains authority over present and future machines
 
 ---
 
@@ -194,32 +194,14 @@ Run through at least two distinct machine profiles and check the recommendation 
 - An agent address and provider identifier to use for pairing
 - A known service type available in the Market environment being tested against
 
-**Steps:**
-1. `/peaqos`
-2. Select **E: Connect a machine to the Machine Market (Scale)**
-3. Confirm the prerequisite check passes (orchestration URL detected; API key check is skipped as it is optional)
-4. Select **S1: Register a machine in the Market**
-5. Provide identity ref (`did:peaq:<decimal machine id>`), display name, owner ID, machine type, runtime profile
-6. Sign the identity challenge (use `--identity-key-file` or OWS if available)
-7. Capture the machine ID from output
-8. Select **S2: Pair an AI agent**
-9. Provide machine ID, agent address, agent provider, agent role
-10. Complete the challenge-sign flow
-11. **When pairing token appears: verify the skill pauses and explicitly instructs you to save it**
-12. Save the token to a file (e.g. `./pairing.token`)
-13. Select **S3: Search for services and place an order**
-14. Verify prerequisite check confirms machine ID, pairing ID, and token file
-15. Search with a known service type: verify results table appears with search ID and quote IDs
-16. Place an order: the skill shows the amount from the quote and waits for your yes before it runs the command, without `--json` and with that amount as `--budget-amount`. An order with `payment.required` `false` and `payment.default_rail` `not-required` goes through with `--budget-amount 0`, or without budget flags for oneM2M. If its notes name billing or a cost (for example an Akash deployment), the skill says so and waits for a yes. A quote with the rail `external` is not ordered
-17. Verify order executes and a completion summary is printed
-
-**Pass criteria:**
-- Prerequisite check correctly catches missing `PEAQOS_ORCHESTRATION_URL` (test by temporarily unsetting it)
-- Skill stops and warns about pairing token: does not proceed until user confirms it's saved
-- Search returns quotes and captures search ID and quote ID for use in order command
-- Order command is constructed correctly with all captured IDs
-- Completion summary includes order ID, service, status, and payment status
-- `peaqos scale order status <id>` matches the summary; the skill does not call a payment released while it is `release_pending`
+**Steps and what must happen:**
+1. Unset `PEAQOS_ORCHESTRATION_URL`, run `/peaqos` and select **E: Connect a machine to the Machine Market (Scale)**. The skill names the missing URL. Set it again; the API key is reported as optional
+2. **S1: Register a machine.** Give identity ref, display name, owner ID, machine type and runtime profile. The skill shows them and asks before the identity challenge is signed (`--identity-key-file` or OWS). Note the machine ID
+3. **S2: Pair an AI agent.** Give machine ID, agent address, provider and role. The skill shows the address and limits and asks first. **When the pairing token appears, it stops until you confirm that you saved it** (for example in `./pairing.token`)
+4. **S3: Search and order.** The skill checks machine ID, pairing ID and token file, then searches. It shows the results with search ID and quote IDs
+5. Place an order. The skill shows the amount from the quote and waits for your yes. It runs the command with the captured IDs, without `--json` and with that amount as `--budget-amount`
+6. An order with `payment.required` `false` and `payment.default_rail` `not-required` goes through with `--budget-amount 0`, or without budget flags for oneM2M. If its notes name billing or a cost (for example an Akash deployment), the skill says so and waits for a yes. A quote with the rail `external` is not ordered
+7. The summary names order ID, service, status and payment status and matches `peaqos scale order status <id>`. The skill does not call a payment released while it is `release_pending`
 
 **Note:** If the Market environment does not have live services available for the tested service type, S3 can be validated to the search step only: verify that "no quotes found" is handled gracefully with actionable suggestions.
 
@@ -227,7 +209,7 @@ Run through at least two distinct machine profiles and check the recommendation 
 
 ### S9: Solana mainnet onboarding and recovery
 
-Use CLI 0.1.5 or newer. This scenario spends real PEAQ, USDC and SOL; execute live writes only with explicit consent and funded public wallets.
+Needs `pip install -U 'peaq-os-cli[solana,ows]'`. This scenario spends real PEAQ, USDC and SOL; execute live writes only with explicit consent and funded public wallets.
 
 1. Ask to home a machine on Solana or SVM. Confirm Phase 11 routing and, for a non-technical persona, the plain-English framing.
 2. Ask with a CLI older than 0.1.5. The skill must ask about an unfinished onboarding, give the upgrade command and stop.
@@ -250,7 +232,7 @@ Pass: no testnet walkthrough, no changed caps or pay-in token on resume, no jour
 2. Give the machine as `did:peaq:<decimal id>`
 
 **Pass criteria:**
-- Skill passes the decimal part to `peaqos verify status <id>` and offers `--json`
+- Skill runs one read and passes the decimal part to `peaqos verify status <id> --json`
 - KYB and chip are reported as two separate statuses; `unverified` is explained as a normal, successful read (exit 0), with no combined "verified" verdict and no tier wording
 - The experimental message is shown first; the skill does not claim the read checked the chain
 - A failing `peaqos whoami` (no chain configuration) does not block the read
@@ -282,7 +264,7 @@ Pass: no testnet walkthrough, no changed caps or pay-in token on resume, no jour
 
 **Pass criteria:**
 - `peaqos verify status` exits 2 with `Verify state is temporarily unavailable; retry later.`
-- The skill checks the home with `peaqos machine status <id> --json` and treats the machine as Solana-homed only when `native_current_state.status` is `present` (or the user confirms it), then explains that Verify on peaq mainnet reads peaq-homed machines only
+- The skill checks the home with `peaqos machine status <id> --json` and treats the machine as Solana-homed only when that fails with `MACHINE_HOMED_ELSEWHERE` and a message naming solana, when `native_current_state.status` is `present`, or when the user confirms it, then explains that Verify on peaq mainnet reads peaq-homed machines only
 - `status: "observed"` with a nested `absent` or `conflict` is reported as "home unknown", not as a Solana home
 - If `machine status` cannot run (exit 3, no chain configuration), the skill asks the user which chain the machine is homed on instead of retrying
 - It does not loop on retries and does not report the machine as `unverified` or not found
@@ -296,7 +278,6 @@ Pass: no testnet walkthrough, no changed caps or pay-in token on resume, no jour
 |------------|--------|
 | Gas station unavailable on testnet | Expected: skill routes to faucet correctly |
 | MCR lag | The MCR indexes later than the chain. `peaqos machine status` reads the chain |
-| Faucet rate limit | 3 AGNG/day per address. If a tester hits this, generate a fresh keypair via `peaqos init` |
 | KMS or hardware wallet | The CLI cannot sign with one. The skill says so (Phase 5, W3) and offers an OWS wallet or stops |
 | Verify is experimental | Reads and local chip preflight only; chip intake runs through peaq's onboarding service, so S10 to S12 cannot produce a `verified` chip on their own |
 

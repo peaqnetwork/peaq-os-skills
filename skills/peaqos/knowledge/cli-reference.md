@@ -173,6 +173,7 @@ Machine IDs are canonical decimals: no `0x`, no leading zeros. Every write accep
 - **`transfer` cannot be undone and does not check the receiver.** A machine sent to a contract that cannot handle NFTs can be lost for good. Confirm the full receiving address with the user and run it with `--dry-run` first. It keeps the DID controller. `--unsafe` and `--data-hex` are refused (`SAFE_TRANSFER_UNSUPPORTED`).
 - **Approvals do not permit transfers** on the current contracts. `approve-all` still covers every machine the signer owns, including later ones. On Solana, `approve` and `approve-all` do not exist.
 - **`suspend` does not pause billing.** It only sets a flag on the machine. The subscription period and renewal date stay the same.
+- **Price first.** Without a terminal and without `--yes`, a write shows its preview, exits `1` and sends nothing. For `subscription activate` and `subscription renew` this is the way to see the maximum price: add `< /dev/null`. With `--yes` the CLI takes a fresh quote and accepts it.
 - **Renewal** keeps the stored tier and extends from the stored period end. Do not pass `--tier`: it is refused with `RENEWAL_TIER_UNSUPPORTED` (exit `3`). Pay in PEAQ; `--payment usdt` is not configured on peaq mainnet.
 - **DID setters replace the whole array.** The file or index list is the complete new state. Authentication indices point into the verification methods by position.
 - **Relocation is read-only** and disabled on chain today.
@@ -183,7 +184,7 @@ Machine IDs are canonical decimals: no `0x`, no leading zeros. Every write accep
 
 ```bash
 peaqos machine status <machine-id> --json
-peaqos machine subscription renew <machine-id>
+peaqos machine subscription renew <machine-id> < /dev/null   # shows the maximum price, sends nothing
 peaqos machine transfer <machine-id> 0xRecipient --dry-run   # confirm the address, then run it without --dry-run
 ```
 
@@ -227,7 +228,9 @@ peaqos qualify event --machine-id <decimal-id> --type revenue --value 500 --ts 1
 | `SUBSCRIPTION_NOT_ELIGIBLE`, `METADATA_TOO_LARGE`, `INVALID_CURRENCY_SHAPE`, `FUTURE_TIMESTAMP` | `1` |
 | `NOT_OWNER_OR_CONTROLLER`, `MACHINE_NOT_FOUND`, `MACHINE_HOMED_ELSEWHERE` | `2` |
 
-### Events for a Solana-homed machine {#solana-events}
+<a id="solana-events"></a>
+
+### Events for a Solana-homed machine
 
 Run it in the machine's onboarding directory, with the `[solana,ows]` extras and `PEAQOS_SVM_RPC_URL`. The OWS wallet with the machine's Solana owner or controller key signs and pays. The first event of a machine costs about 0.003 SOL (rent), later ones only the network fee.
 
@@ -362,13 +365,15 @@ peaqos stream distribute \
 
 **Optional:** `--poll-interval`, `--timeout`, `--s3-region`, `--s3-endpoint`, `--presign-expiry` (default 3600), `--max-file-size`, `--json`.
 
-**Exit codes:** 0 success · 1 validation · 2 confirmation timeout or S3 failure · 3 `boto3` missing (`pip install "peaq-os-cli[s3]"`)
+**Exit codes:** 0 success · 1 validation or wrong owner key · 2 confirmation timeout or S3 failure · 3 `boto3` missing (`pip install "peaq-os-cli[s3]"`)
 
 ### `peaqos stream pay`
 
 **Spends real money.** It pays on `--chain` through `--rpc-url` and asks for no confirmation. `peaqos whoami` does not protect these payments: never run it for a testnet user.
 
 Buyer: transfer tokens on-chain to the seller: native or ERC-20/SPL on `peaq`, `base`, or `solana`: and optionally submit the tx hash as proof in the same run. Without `--confirmation-url`, only the transfer runs and the CLI prints the matching `payproof` command. The tx hash always prints before the proof step, so it survives a failed proof.
+
+**If the connection drops, the command can report a failed transfer without a hash although the money left.** Check the paying wallet on the chain's explorer before you run it again. If a transfer is there, submit its hash with `payproof`.
 
 ```bash
 peaqos stream pay \
@@ -481,7 +486,7 @@ peaqos scale order dispute <order-id> --reason "<reason>" --pairing-token-file .
 
 `received` confirms the delivery. The order becomes `confirmed` and a held payment `release_pending`; the command itself moves no money. `dispute` freezes the payment. After `confirmed` a dispute is no longer possible. An x402 order is confirmed automatically.
 
-`scale service list`, `service show`, `service execute`, `scale order execute` and `scale iot ...` cover the service catalogue and oneM2M devices. Read their `--help`. `order execute` triggers a real device action, such as opening a door: ask the user first.
+`scale service list`, `service show`, `service execute`, `scale order execute` and `scale iot ...` cover the service catalogue and oneM2M devices. Read their `--help`. `order execute` triggers a real device action, such as opening a door: show the user the device and the action and ask first. `--json` and `--yes` skip the CLI's own question, also for `scale iot subscription delete`.
 
 ---
 
@@ -507,7 +512,7 @@ The state starts at `PENDING`. After a timeout the decision may already be store
 
 ### `peaqos monetize provision`
 
-For an opted-in machine, `peaqos monetize provision run <provider> --machine <decimal-id>` sets up a provider; `preflight` and `verify` inspect it. It needs `PEAQOS_MANIFEST_REPO_URL` (or `--manifest-repo`) from the peaq team and `PEAQOS_MACHINE_WALLET_ADDRESS`, the machine's payout address. **Clear that address before you change machines**, or the next machine gets the wrong payout address. Read `peaqos monetize provision --help` first.
+**Only the user runs these commands, in their own terminal, after reading the plan. An agent never runs them.** For an opted-in machine, `peaqos monetize provision run <provider> --machine <decimal-id>` sets up a provider; `preflight` and `verify` check it and also run commands from the provider's plan. They need `PEAQOS_MANIFEST_REPO_URL` (or `--manifest-repo`) from the peaq team and `PEAQOS_MACHINE_WALLET_ADDRESS`, the machine's payout address. **Clear that address before you change machines**, or the next machine gets the wrong payout address. Read `peaqos monetize provision --help` first.
 
 ---
 

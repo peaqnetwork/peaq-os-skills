@@ -48,14 +48,17 @@ peaqos --version
 
 **Claude Code**
 
-Claude Code discovers skills by scanning `~/.claude/skills/`. Point it at the adapter:
+Claude Code reads skills from `~/.claude/skills/`. Link or copy the whole skill folder from a clone of this repo:
 
 ```bash
-# Option A: symlink (picks up changes automatically)
+mkdir -p ~/.claude/skills
+ls -ld ~/.claude/skills/peaqos      # if this exists, move it away first, or the new one lands inside it
+
+# Option A: link (picks up changes automatically)
 ln -s /path/to/peaq-os-skills/skills/peaqos ~/.claude/skills/peaqos
 
 # Option B: copy
-cp -r /path/to/peaq-os-skills/skills/peaqos ~/.claude/skills/peaqos   # the whole skill dir; the adapter dir holds only SKILL.md
+cp -r /path/to/peaq-os-skills/skills/peaqos ~/.claude/skills/peaqos
 ```
 
 Then invoke it from any Claude Code session:
@@ -70,85 +73,34 @@ Load `AGENT-PROMPT.md` as the agent's system prompt or instructions. Make the `k
 
 ---
 
-## Quick command reference
-
-These are the underlying commands. In activation rows, `...` means the required flags: `--machine-type`, `--credential-subject-hex`, `--manufacturer`, `--tier` and `--did-document`. See `GUIDE.md#activation` for a complete example. `PEAQOS_DEPLOYMENT_ID` selects the network for every command except the payments of `scale order` and `stream pay`, which spend real money on the chain they name: `peaq-mainnet`, or `agung-dev` / `agung-qa` on testnet. Unset means `peaq-mainnet`.
+## Common commands
 
 | Goal | Command |
 |------|---------|
 | Set up environment | `peaqos init` |
-| Check wallet & config | `peaqos whoami` |
-| Create an OWS wallet | `peaqos wallet create <name>` |
-| Set OWS wallet as active | `peaqos wallet use <name>` |
-| List OWS wallets | `peaqos wallet list` |
-| Preview an activation (testnet) | `peaqos activate ... --skip-funding --dry-run` |
-| Onboard a machine (mainnet, real PEAQ) | `peaqos activate ...` |
-| Machine-owned, operator-controlled | `peaqos activate ... --for 0x<addr> --machine-key ./machine.key` |
-| Submit an activity event | `peaqos qualify event --machine-id <n> --type activity --value 0 --ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)"` |
-| Submit a revenue event | `peaqos qualify event --machine-id <n> --type revenue --value <cents> --ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)"` |
-| Check MCR score | `peaqos qualify mcr did:peaq:<decimal-id>` |
-| Inspect machine profile | `peaqos show machine did:peaq:<decimal-id>` |
+| Check wallet, network and deployment | `peaqos whoami` |
+| Preview an activation | `peaqos activate ... --dry-run` (on testnet also `--skip-funding`) |
+| Activate a machine (mainnet, real PEAQ) | `peaqos activate ...` |
 | Machine state | `peaqos machine status <decimal-id> --json` |
-| Monetization | `peaqos monetize status <decimal-id> --json` |
+| Submit an activity event (sent at once, costs gas) | `peaqos qualify event --machine-id <n> --type activity --value 0 --ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)"` |
+| Check MCR score | `peaqos qualify mcr did:peaq:<decimal-id>` |
 | List fleet | `peaqos show operator machines did:peaq:0x<operator>` |
-| Register a machine in the Market | `peaqos scale machine onboard --identity-ref did:peaq:<decimal-id> --display-name "<name>" --owner-id <owner> --machine-type <type> --runtime-profile <profile> --identity-key-file ./controller.key` |
-| Pair an AI agent to a machine | `peaqos scale agent pair --machine-id mach_<id> --agent-address 0x<addr> --agent-provider <name> --agent-role machine-market-buyer` |
-| Search the Market | `peaqos scale search --machine-id mach_<id> --service-type <type> --pairing-token-file ./pairing.token` |
-| Place an order | `peaqos scale order <service-id> --machine-id mach_<id> --agent-pairing-id <pairing-id> --pairing-token-file ./pairing.token --search-id <search-id> --quote-id <quote-id> --operation <operation> --input ./input.json --budget-amount <approved-amount> --budget-currency <currency>` (oneM2M orders: without both budget flags) |
-| Confirm order delivery | `peaqos scale order received <order-id> --pairing-token-file ./pairing.token` |
-| Dispute an order | `peaqos scale order dispute <order-id> --reason "<reason>" --pairing-token-file ./pairing.token` |
-| List orders for a machine | `peaqos scale order list --machine-id mach_<id>` |
-| Package data for sale | `peaqos stream publish --input <file> --output-dir ./out --owner-public-key 0x<64hex> --operator-public-key 0x<64hex> --machine-public-key 0x<64hex> --signing-key-file ./ed25519.key --machine-did <machine-did> --machine-key-id "<machine-did>#keys-1"` (`did:peaq:<decimal machine id>`) |
-| Grant a buyer access | `peaqos stream grant --chunk-dir ./out --buyer-public-key 0x<64hex> --buyer-id <buyer-did> --owner-private-key-file ./owner.key --output-dir ./buyer-access` |
-| Auto-deliver after payment | `peaqos stream distribute --chunk-dir ./out --owner-private-key-file ./owner.key --confirmation-url <url> --order-id <id> --delivery s3 --s3 s3://bucket/prefix/` |
-| Pay for data | `peaqos stream pay --seller-address <addr> --amount <amt> --chain <peaq\|base\|solana> --order-id <id>` (add `--rpc-url <url>`: required for `base` and `solana`) |
-| Submit payment proof | `peaqos stream payproof --tx-hash <hash> --order-id <id> --confirmation-url <url> --chain <chain> --payer-address <buyer> --payee-address <seller> --amount <amt>` |
 | Read Verify status | `peaqos verify status <decimal-id> --json` (set `PEAQOS_VERIFY_API_URL=https://mcr.peaq.xyz`) |
-| Chip preflight | `peaqos verify chip prepare` / `controller-request` / `finalize` (see `knowledge/cli-reference.md`) |
-| Decrypt purchased data | `peaqos stream consume --chunk-dir ./out --access-dir ./buyer-access --data-dir ./out --buyer-private-key-file ./buyer.key --buyer-id <buyer-did> --output ./recovered.bin` |
+
+`...` stands for the required flags: see [Activation](GUIDE.md#activation). Recipes for [Solana](GUIDE.md#solana), [the Machine Market](GUIDE.md#scale) and [Stream](GUIDE.md#stream) are in the guide, every command and flag in [cli-reference.md](knowledge/cli-reference.md).
+
+**Real money:** `PEAQOS_DEPLOYMENT_ID` selects the network: `peaq-mainnet`, or `agung-dev` / `agung-qa` on testnet. Unset means `peaq-mainnet`. It does not cover the payments of `scale order` and `stream pay`: these spend real money on the chain they name. Networks and URLs: [network reference](GUIDE.md#network-reference).
 
 ---
 
-## Skill structure
+## Files
 
-```
-peaqos/
-├── AGENT-PROMPT.md               # Framework-agnostic orchestration (12-phase logic, routing, security)
-├── SKILL.md                      # Root skill entry (mirrors the Claude Code adapter)
-├── TESTING.md                    # Manual test plan
-├── manifest.json                 # Metadata, capability requirements, adapter list
-├── GUIDE.md                      # Portable operator manual: full CLI recipes incl. Scale & Stream
-├── knowledge/
-│   ├── decision-tree.md          # Architecture questionnaire & recommendation matrix
-│   ├── concepts.md               # peaqID, MCR, trust levels, bond, DID services, Scale & Stream concepts
-│   ├── cli-reference.md          # Every command, flag, env var, exit code (incl. `peaqos scale`, `peaqos stream` & `peaqos verify`)
-│   └── troubleshooting.md        # Symptom → cause → fix (incl. Scale auth & pairing, Stream keys & payment)
-├── adapters/
-│   ├── claude-code/
-│   │   └── SKILL.md              # Claude Code adapter (thin wrapper over AGENT-PROMPT.md)
-│   ├── cursor/
-│   │   └── SKILL.md              # Cursor adapter
-│   └── windsurf/
-│       └── SKILL.md              # Windsurf adapter
-└── examples/
-    └── .env.example              # Annotated env template for both networks
-```
-
-`AGENT-PROMPT.md` is the source of truth for all agent behaviour. Adapters are thin wrappers that wire it into a specific framework. The knowledge files are read at runtime and never duplicated.
-
----
-
-## Networks
-
-| | agung testnet | mainnet |
-|-|---------------|---------|
-| Chain ID | 9990 | 3338 |
-| `PEAQOS_DEPLOYMENT_ID` | `agung-dev` or `agung-qa` | `peaq-mainnet` (default) |
-| Activation | Preview only | Yes, costs real PEAQ |
-| Faucet | [get-test-tokens](https://docs.peaq.xyz/peaqchain/build/getting-started/get-test-tokens) | n/a |
-| Gas station | Not available: use the faucet | `https://depinstation.peaq.xyz` |
-| Explorer | [agung-testnet.subscan.io](https://agung-testnet.subscan.io) | [peaq.subscan.io](https://peaq.subscan.io) |
-| Contract addresses | From the SDK's deployment record, shown by `peaqos whoami` | Same |
+- [AGENT-PROMPT.md](AGENT-PROMPT.md): the source of truth for all agent behaviour
+- `SKILL.md` and `adapters/`: thin entry files that point an agent to it
+- [GUIDE.md](GUIDE.md): operator manual with recipes
+- `knowledge/`: [decision tree](knowledge/decision-tree.md), [concepts](knowledge/concepts.md), [commands](knowledge/cli-reference.md), [troubleshooting](knowledge/troubleshooting.md)
+- [examples/.env.example](examples/.env.example): settings for both networks
+- [TESTING.md](TESTING.md): manual test plan
 
 ---
 
@@ -162,12 +114,7 @@ peaqos/
 
 ## Troubleshooting
 
-See `knowledge/troubleshooting.md` for all symptoms and fixes. Common issues:
-
-- **`peaqos` not found** → activate your venv: `source .peaqos-env/bin/activate`
-- **Balance insufficient on testnet** → use the agung faucet, then re-run the preview with `--skip-funding --dry-run`
-- **MCR shows `Provisioned` after activation**: normal, a rating needs enough events over time. `peaqos machine status` confirms the activation.
-- **`PENDING`, exit 2**: retain `peaqos.log` and rerun the same command to reconcile. Never submit a replacement.
+See [troubleshooting.md](knowledge/troubleshooting.md). The most important one: on `PENDING` (exit 2) keep `peaqos.log` and rerun the same command to reconcile. Never submit a replacement.
 
 ---
 

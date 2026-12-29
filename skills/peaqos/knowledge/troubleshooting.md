@@ -118,7 +118,7 @@ Machine writes reconcile the recorded action before previewing or submitting. Do
 | `FUTURE_TIMESTAMP` | 1 | `--ts` is later than the chain's block time. Use a time at or before now; check the computer's clock. |
 | `INVALID_CURRENCY_SHAPE` | 1 | Use 3 to 10 uppercase letters or digits. For `activity` leave `--currency` out. |
 | `METADATA_TOO_LARGE` | 1 | At most 4096 bytes on peaq, 256 bytes for a Solana-homed machine. |
-| `SUBSCRIPTION_NOT_ELIGIBLE` | 1 | The subscription is not Active or in Grace. Check `peaqos machine status <decimal-id> --json`. On peaq: renew it. For a Solana-homed machine an active peaq subscription may still be on its way to Solana: wait and retry, or resume an unfinished onboarding (Phase 11). |
+| `SUBSCRIPTION_NOT_ELIGIBLE` | 1 | The subscription is not Active or in Grace. Check `peaqos machine status <decimal-id> --json`. On peaq: offer a renewal, show the maximum price and ask first. For a Solana-homed machine an active peaq subscription may still be on its way to Solana: wait and retry, or resume an unfinished onboarding (Phase 11). |
 | `NOT_OWNER_OR_CONTROLLER` | 2 | The signer must be the machine's owner or DID controller. Select that wallet. |
 | `MACHINE_NOT_FOUND`, `MACHINE_HOMED_ELSEWHERE` | 2 | First check the ID for a typing error. Then check the deployment in `peaqos whoami`. A Solana-homed machine also needs `PEAQOS_SVM_RPC_URL`. |
 | `ADDRESSES_UNSET` | 3 | The selected deployment has no event contract. Check `PEAQOS_DEPLOYMENT_ID`. |
@@ -156,13 +156,13 @@ A refusal before signing says so (`Nothing was signed`). For anything that stopp
 | `PENDING` (exit 2) naming `operator_binding`, `credit`, `bond` or `link_application` | The wait budget ran out. The wait sends nothing, but earlier stages of the same run may have escrowed or settled the bond: read `phases[]` before reporting spending. Rerun; it keeps waiting. Measured waits are minutes (credit up to about 2, bond up to about 5, link up to about 4). Nothing moving after 30 minutes: the node may be down, post the `machine_id` in the [peaq Discord](https://discord.gg/UKTFkPWsyH). |
 | `PENDING` right after a send, or a write unconfirmed for minutes | The receipt is not visible yet, or the write was dropped (most likely at priority price `0`). Rerun once; it reconciles the journaled signature and never resends. |
 | `CANCELLED` (exit 1) | Ctrl-C with no transaction outcome outstanding. Ctrl-C after a journaled write ends `PENDING` (exit 2) instead. Rerun to continue either way. |
-| `REQUEST_EXPIRED` (exit 2) | The node did not commit the credit within the request's window. Nothing was settled. The node cancels an expired request itself once it is back. Otherwise run the cancel command the message prints (`--phase cancel_request`, owner wallet, with the user's yes) to reclaim the escrow, then rerun: it opens a new request. |
-| `COMMIT_EXPIRED` (exit 2) | The commit expired before settlement. Nothing was settled. Cancel, then rerun. |
-| `ACTIVATION_REFUNDED` (exit 2) | peaq refused the bond after settlement; the Trust Validator returned it in PEAQ to the owner's PEAQ token account (reason and amount in the message). Rerun: it opens a new request. |
-| `ESCROW_BELOW_BOND` (exit 1) | `--max-in` is below the bond on PEAQ. Take the preview's suggested `--max-in`. |
+| `REQUEST_EXPIRED` (exit 2) | The node did not commit the credit within the request's window. Nothing was settled. The node cancels an expired request itself once it is back. Otherwise run the cancel command the message prints (`--phase cancel_request`, owner wallet, with the user's yes) to reclaim the escrow. A rerun opens a new request and escrows again: preview, show the amounts and ask first. |
+| `COMMIT_EXPIRED` (exit 2) | The commit expired before settlement. Nothing was settled. Cancel with the user's yes. A rerun opens a new request and escrows again: preview, show the amounts and ask first. |
+| `ACTIVATION_REFUNDED` (exit 2) | peaq refused the bond after settlement; the Trust Validator returned it in PEAQ to the owner's PEAQ token account (reason and amount in the message). A rerun opens a new request and escrows again: preview, show the amounts and ask first. |
+| `ESCROW_BELOW_BOND` (exit 1) | `--max-in` is below the bond on PEAQ. Show the user the preview's suggested `--max-in` and ask before you use it. |
 | `INSUFFICIENT_BALANCE` (exit 2) | The owner's pay-in token account holds less than `--max-in`, or does not exist. Fund it on Solana. |
 | `INSUFFICIENT_SOL` (exit 2) | The owner cannot pay the write's rent and fee and keep its 650,240-lamport rent-exempt minimum. Send SOL to the owner wallet. The first `--dry-run` needs it too. |
-| `FEE_LIMIT_EXCEEDED` (exit 2) | A quoted fee is above its ceiling. Network fee: lower `--compute-unit-price-micro-lamports`. LayerZero fee (LayerZero route only): raise `--max-link-push-fee-lamports`. |
+| `FEE_LIMIT_EXCEEDED` (exit 2) | A quoted fee is above its ceiling. Network fee: lower `--compute-unit-price-micro-lamports`. LayerZero fee (LayerZero route only): show the user the quoted fee and ask before you raise `--max-link-push-fee-lamports`. |
 | `RENT_LIMIT_EXCEEDED` (exit 2) | A write's rent is above `--max-native-rent-lamports`. That ceiling is a fingerprinted input, so changing it mid-onboarding describes a different onboarding; set it before the first request (the guide's 6,000,000 covered the proven runs). |
 | `FINALISE_TABLE_MISSING`, `FINALISE_TABLE_STALE` (exit 3) | USDC only: no usable lookup table for the swap. Before a request opens, pay in PEAQ. An open USDC request keeps its rail whatever `--pay-in` says: wait for the table, or cancel it (`--phase cancel_request`, owner wallet, the user's yes), then preview again with `--pay-in PEAQ` for a new `--max-in`. |
 | `TECHNICALLY_PAUSED` (exit 2) | The suite is mid-upgrade. Either refused before signing or a landed, failed transaction: check `phases[]`. Rerun once the preview shows `upgrade lock released`. |
@@ -198,7 +198,7 @@ Verify is experimental. Read the exact message and exit code; the CLI prints fix
 | `Verify API returned an invalid response; do not treat it as verification state.` | 2 | The response failed the SDK's checks. Report nothing about the machine's state from it. |
 | `Verify status request timed out; retry later.` / `Verify API could not be reached; check your connection and retry.` | 2 | Network problem; check connectivity and the origin. |
 
-**Status `lapsed` (chip only).** The chip record exists, but the registry cannot confirm that the machine is homed on peaq, not relocating, and in an Active or Grace subscription. Check `peaqos machine status` and renew an ended subscription. It reads `verified` again once this is confirmed. A chip record without a stored machine ID needs a new attestation.
+**Status `lapsed` (chip only).** The chip record exists, but the registry cannot confirm that the machine is homed on peaq, not relocating, and in an Active or Grace subscription. Check `peaqos machine status`. If the subscription ended, offer a renewal, show the maximum price and ask first. It reads `verified` again once this is confirmed. A chip record without a stored machine ID needs a new attestation.
 
 **Chip preflight (`peaqos verify chip`).** Rejections exit 1 and read `Chip <stage> failed because <reason>.`:
 
@@ -295,7 +295,7 @@ If the pairing was revoked, create a new one with `peaqos scale agent pair`.
 
 **Symptom:** Exit 2: `QUOTE_EXPIRED`
 **Cause:** Too much time elapsed between search and order placement. Quotes have a short TTL.
-**Fix:** Re-run `peaqos scale search` to get fresh quotes, then place the order immediately.
+**Fix:** Run `peaqos scale search` again. Show the user the new price and ask again, then order with the new search ID and quote ID.
 
 **Symptom:** Exit 2: `PAYMENT_RPC_ERROR`, `PAYMENT_TRANSFER_NOT_FOUND` or another payment code
 **Cause:** The Market could not confirm a payment.
@@ -325,7 +325,7 @@ If the pairing was revoked, create a new one with `peaqos scale agent pair`.
 
 ## Phase: Stream (exit 1, 2, or 3)
 
-**Symptom:** Exit 2 on `stream grant` or `stream distribute`: key-commitment mismatch
+**Symptom:** Key-commitment mismatch on `stream grant` (exit 2) or `stream distribute` (exit 1)
 **Cause:** Wrong owner X25519 private key: it doesn't match the owner public key used at publish time. The most common Stream failure.
 **Fix:** Use the exact owner key file from `stream publish`. There is no recovery with a different key.
 
@@ -360,6 +360,10 @@ If the pairing was revoked, create a new one with `peaqos scale agent pair`.
 **Symptom:** `stream pay --chain solana`: missing dependency error
 **Cause:** Solana extra not installed.
 **Fix:** `pip install 'peaq-os-cli[solana,ows]'`. Also pass `--rpc-url` (required for solana and base).
+
+**Symptom:** `stream pay` fails with a connection error or without a transaction hash
+**Cause:** The connection dropped. The money may have left although the message says the transfer failed.
+**Fix:** Do not retry yet. Check the paying wallet on the chain's explorer. If a transfer is there, submit its hash with `peaqos stream payproof`. Only if there is none, ask the user again before a new payment.
 
 **Symptom:** `stream pay` transfer succeeded but proof submission failed
 **Cause:** Confirmation endpoint unreachable or rejected the proof.
