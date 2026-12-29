@@ -109,7 +109,7 @@ Only the owner can transfer. A transfer retains the controller and does not chec
 → Only an Infineon OPTIGA Trust M Express secure element (CA306 chain) on a peaq-homed machine qualifies. The chip signs on the device and the current DID controller signs the controller message, so in B the operator signs that step. The architecture choice does not change; chip preflight runs later in Phase 12.
 
 **Q5 = C (KMS/hardware)**:
-→ The CLI cannot sign with a KMS, hardware wallet or multisig. Offer an OWS wallet (`GUIDE.md#admin-wallet-options`, W2.5) or stop here. Never suggest a raw key as a stand-in.
+→ The CLI cannot sign with a KMS, hardware wallet or multisig. Offer an OWS wallet ([W2.5](../GUIDE.md#admin-wallet-options)) or stop here. Never suggest a raw key as a stand-in.
 
 ---
 

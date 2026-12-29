@@ -11,7 +11,7 @@ Onboards machines on **mainnet**. On the **agung testnet** it covers setup and a
 Invoke `/peaqos` in Claude Code and the skill will:
 
 - **Demo mode**: set up a wallet on the testnet and preview an activation, step by step, without real money
-- **Real onboarding**: ask five questions about your machine and deployment, recommend the right architecture (self-owned or machine-owned, operator-controlled), then activate in one transaction and verify with machine status
+- **Real onboarding**: ask five questions about your machine and deployment, recommend the right architecture (self-owned or machine-owned, operator-controlled), then activate and verify with machine status
 - **Solana onboarding**: home a machine on Solana mainnet in seven stages from one command (register the owner on peaq once, pay the bond on Solana in PEAQ or USDC, mint the machine, link it back to peaq through peaq's Trust Validator node), resume a stopped run from `peaqos.log`, and list every transaction with `peaqos machine history`. Needs the `[solana,ows]` extras.
 - **Fleet management**: manage lifecycle, subscriptions, ownership and DID; check MCR and submit events
 - **Scale / Machine Market** (paused: not open to new partners yet): register a machine in the Market, pair an AI agent, search for services, place and manage orders (confirm or dispute delivery), including x402 pay-per-request services
@@ -114,7 +114,7 @@ Load `AGENT-PROMPT.md` as the agent's system prompt or instructions. Make the `k
 
 ## Troubleshooting
 
-See [troubleshooting.md](knowledge/troubleshooting.md). The most important one: on `PENDING` (exit 2) keep `peaqos.log` and rerun the same command to reconcile. Never submit a replacement.
+See [troubleshooting.md](knowledge/troubleshooting.md). The most important one: on `PENDING` (exit 2) keep `peaqos.log` and rerun the same command without `--yes` to check it. Never submit a replacement.
 
 ---
 

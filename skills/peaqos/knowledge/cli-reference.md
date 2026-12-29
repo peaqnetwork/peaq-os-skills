@@ -24,7 +24,7 @@ They go before the command name.
 |------|--------|
 | `--version` | Print CLI and SDK versions |
 | `-v` / `--verbose` | DEBUG logging to stderr |
-| `-q` / `--quiet` | Only print errors |
+| `-q` / `--quiet` | Log errors only and hide progress; results still print |
 | `--svm-rpc-url`, `--svm-network` | Override `PEAQOS_SVM_RPC_URL` and `PEAQOS_SVM_NETWORK` |
 | `--orchestration-url`, `--orch-api-key` | Override the Scale settings |
 | `--verify-api-url` | Override `PEAQOS_VERIFY_API_URL` |
@@ -49,11 +49,11 @@ peaqos init --network testnet --deployment-id agung-dev  # testnet, previews onl
 Read-only. Prints the signing address, network, chain ID, RPC URL and a `Deployment:` block with the deployment ID, its chain ID and the contract addresses (`--json` prints them in full). Check it after `init`: network and deployment must both be the ones you want. An exported variable wins over `.env`.
 
 - With a raw key and a Solana RPC in `.env` it prints `Address: not configured`. `PEAQOS_SVM_RPC_URL= PEAQOS_SVM_NETWORK= peaqos whoami` shows the address.
-- It says nothing about the chain that `stream pay` or a `scale order` pays on.
+- It says nothing about the chain that a `scale order` or `stream pay --rpc-url` pays on, and it does not check the Solana cluster.
 
 ## `peaqos activate`
 
-Onboards a machine on peaq in **one transaction**: mints the NFT, stores the DID document, bonds the subscription tier and records the home chain. For a machine on Solana see [Solana activation](#solana-activation---chain-solana). On `peaq-mainnet`, which is also the default, it costs real PEAQ. Activation is not possible on the agung testnet with the current release: on `agung-dev` and `agung-qa` use `--dry-run` only.
+Onboards a machine on peaq: one transaction, after a token approval if one is needed. It mints the NFT, stores the DID document, bonds the subscription tier and records the home chain. If it fails, a confirmed approval stays. For a machine on Solana see [Solana activation](#solana-activation---chain-solana). On `peaq-mainnet`, which is also the default, it costs real PEAQ. Activation is not possible on the agung testnet with the current release: on `agung-dev` and `agung-qa` use `--dry-run` only.
 
 ```bash
 # Preview: machine ID, bond, voucher credit, fees, net PEAQ. Submits nothing.
@@ -65,7 +65,7 @@ peaqos activate \
   --did-document ./did.json --dry-run
 ```
 
-Drop `--dry-run` to submit. Add `--for 0xMachine --machine-key ./machine.key` for machine-owned mode, and `--json --yes` for scripts.
+Drop `--dry-run` to submit. Add `--for 0xMachine --machine-key ./machine.key` for machine-owned mode.
 
 | Flag | Required | Meaning |
 | :-- | :-- | :-- |
@@ -80,7 +80,7 @@ Drop `--dry-run` to submit. Add `--for 0xMachine --machine-key ./machine.key` fo
 | `--skip-funding` | no | Skip the Gas Station funding step. The quoted cost is still checked. |
 | `--dry-run` | no | Preview and stop. |
 | `--json` | no | One JSON object on stdout. Never consent. |
-| `--yes` / `-y` | no | Accept the displayed terms. The only non-interactive consent. |
+| `--yes` / `-y` | no | Accepts the fresh quote of this run without a question. |
 
 The machine ID is `uint256(keccak256(abi.encode(machineType, credentialSubject)))`. Neither input can change later, and the same pair can never be activated twice.
 
@@ -105,7 +105,7 @@ A dry run with too little PEAQ still exits `0` and names the shortfall. What to 
 
 #### Pending transactions and `peaqos.log`
 
-A submitted transaction without a receipt is reported as `PENDING` (exit `2`) with its hash. It may still mine. Every hash is written to `./peaqos.log` **before** the wait. Rerun the same command in the same directory: it reconciles the recorded hash and does not send again. Never submit a second activation for the same machine, and never delete `peaqos.log` while a transaction is open.
+A submitted transaction without a receipt is reported as `PENDING` (exit `2`) with its hash. It may still mine. Every hash is written to `./peaqos.log` **before** the wait. Rerun the same command in the same directory without `--yes`: it checks the recorded hash first and asks before it sends anything new. Never submit a second activation for the same machine, and never delete `peaqos.log` while a transaction is open.
 
 ### Solana activation (`--chain solana`)
 
@@ -170,14 +170,14 @@ peaqos machine journal export --out FILE
 Machine IDs are canonical decimals: no `0x`, no leading zeros. Every write accepts `--yes`, `--json` and, except `subscription activate` and `subscription renew`, `--dry-run`. A write checks the journal for an open transaction, shows a preview, asks, submits once and records the hash before it waits. A rerun reconciles an open hash. Once that is confirmed, the next rerun is a **new write**, so check state with `machine status` and never rerun a write with `--yes` to look.
 
 - **Who may sign.** Suspend, resume, renew and DID updates: owner or controller. `set-controller`, `clear-controller` and transfer: owner only. Points from a renewal go to the **owner**, also when the controller pays.
-- **`transfer` cannot be undone and does not check the receiver.** A machine sent to a contract that cannot handle NFTs can be lost for good. Confirm the full receiving address with the user and run it with `--dry-run` first. It keeps the DID controller. `--unsafe` and `--data-hex` are refused (`SAFE_TRANSFER_UNSUPPORTED`).
+- **`transfer` cannot be undone and does not check the receiver.** A machine sent to a contract that cannot handle NFTs can be lost for good. Confirm the full receiving address with the user and run it with `--dry-run` first. It keeps the DID controller. The preview shows a fee for telling the connected chains. `--unsafe` and `--data-hex` are refused (`SAFE_TRANSFER_UNSUPPORTED`).
 - **Approvals do not permit transfers** on the current contracts. `approve-all` still covers every machine the signer owns, including later ones. On Solana, `approve` and `approve-all` do not exist.
 - **`suspend` does not pause billing.** It only sets a flag on the machine. The subscription period and renewal date stay the same.
-- **Price first.** Without a terminal and without `--yes`, a write shows its preview, exits `1` and sends nothing. For `subscription activate` and `subscription renew` this is the way to see the maximum price: add `< /dev/null`. With `--yes` the CLI takes a fresh quote and accepts it.
+- **Price first.** Without a terminal and without `--yes`, a write shows its preview, exits `1` and sends nothing. For `subscription activate` and `subscription renew` this is the way to see the maximum price: add `< /dev/null`.
 - **Renewal** keeps the stored tier and extends from the stored period end. Do not pass `--tier`: it is refused with `RENEWAL_TIER_UNSUPPORTED` (exit `3`). Pay in PEAQ; `--payment usdt` is not configured on peaq mainnet.
 - **DID setters replace the whole array.** The file or index list is the complete new state. Authentication indices point into the verification methods by position.
 - **Relocation is read-only** and disabled on chain today.
-- **Solana-homed machines** need `--chain solana`, the `[solana,ows]` extras and the owner's or controller's OWS wallet in `PEAQOS_OWS_WALLET`. A live write also needs `--max-native-fee-lamports` and `--max-native-rent-lamports`; the dry run prints both.
+- **Solana-homed machines** need `--chain solana`, the `[solana,ows]` extras and the owner's or controller's OWS wallet in `PEAQOS_OWS_WALLET`. A live write also needs `--max-native-fee-lamports` and `--max-native-rent-lamports`; the dry run prints both. `registry-push` has its own fee flags, and the subscription commands have no `--chain`.
 - **`registry-push`** shows and repairs how a machine's record reaches the connected chains. peaq's Trust Validator node delivers it without a messaging fee, so read `status` first and wait. `flush` is only for a pending LayerZero destination. `--fund` tops up the escrow: treat that money as given away, because it creates no refund claim.
 - **`machine history --chain solana`** lists every transaction of an onboarding on both chains, then totals per payer. It needs no journal or wallet. A source it could not read is named and it exits `2`; the rows shown are exact.
 - **`machine journal`** reads `peaqos.log` offline.
@@ -239,7 +239,7 @@ PEAQOS_OWS_WALLET=<owner-wallet> peaqos qualify event --machine-id <decimal-id> 
   --type activity --value 1 --ts "$(date +%s)" --dry-run     # drop --dry-run to send; it shows the preview and asks
 ```
 
-`PENDING_TRANSACTION` (exit `2`) means the event may still land. Do not send it again. Run `peaqos qualify event --resume <submission-id>` in the same directory; it only reads:
+`PENDING` (exit `2`), or exit `1` naming an unresolved attempt, means that an event may still land. Do not send it again. Run `peaqos qualify event --resume <submission-id>` in the same directory; it only reads:
 
 - `confirmed`: the event landed.
 - `expired_unlanded`: nothing landed, sending again is safe.
@@ -369,11 +369,11 @@ peaqos stream distribute \
 
 ### `peaqos stream pay`
 
-**Spends real money.** It pays on `--chain` through `--rpc-url` and asks for no confirmation. `peaqos whoami` does not protect these payments: never run it for a testnet user.
+**Spends real money.** It asks for no confirmation. On `peaq` it pays through `PEAQOS_RPC_URL`, on `base` and `solana` through `--rpc-url`. `peaqos whoami` does not protect these payments: never run it for a testnet user.
 
-Buyer: transfer tokens on-chain to the seller: native or ERC-20/SPL on `peaq`, `base`, or `solana`: and optionally submit the tx hash as proof in the same run. Without `--confirmation-url`, only the transfer runs and the CLI prints the matching `payproof` command. The tx hash always prints before the proof step, so it survives a failed proof.
+Buyer: transfer tokens on-chain to the seller: native or ERC-20/SPL on `peaq`, `base`, or `solana`: and optionally submit the tx hash as proof in the same run. Without `--confirmation-url`, only the transfer runs and the CLI prints the matching `payproof` command. `submitted` means sent, not confirmed. The tx hash prints before the proof step; with `--json` it comes at the end. A proof counts only when `accepted` is true, also on exit `0`.
 
-**If the connection drops, the command can report a failed transfer without a hash although the money left.** Check the paying wallet on the chain's explorer before you run it again. If a transfer is there, submit its hash with `payproof`.
+**After an error the money may still have left.** Check the paying wallet on the chain's explorer. If a transfer is there, submit its hash with `payproof`. A missing one can still arrive: do not pay again until it is certain that the first can no longer go through.
 
 ```bash
 peaqos stream pay \
@@ -421,7 +421,7 @@ All commands need `PEAQOS_ORCHESTRATION_URL`. `PEAQOS_ORCH_API_KEY` is only need
 | `scale machine onboard`, `machine list`, `machine status`, `order list`, `order status` | Platform (API key if set) |
 | `scale search`, `scale service list`, `service show`, `service execute`, `scale order <service-id>`, `order execute`, `order received`, `order dispute`, `scale iot ...` | Pairing token: `--pairing-token-file` |
 
-Exit codes for all of them: `0` success, `1` bad input, `2` API, proof or payment error, `3` missing `PEAQOS_ORCHESTRATION_URL`.
+Exit codes for all of them: `0` success or a declined question, `1` bad input, `2` API, proof or payment error, `3` missing `PEAQOS_ORCHESTRATION_URL`.
 
 ### `peaqos scale machine onboard`
 
@@ -470,7 +470,8 @@ Optional: `--operation`, `--capabilities`, `--region`, `--max-results`, `--budge
 Places an order and pays for it. **Follow [GUIDE.md, step 4](../GUIDE.md#place-an-order) before every order**: it says how to find the price, cap it and read the payment type. In short:
 
 - The CLI's question does not show the amount. `--json` and `--yes` skip even that question and pay at once.
-- Always pass the approved amount as `--budget-amount` with `--budget-currency`. The provider can charge more than the quote; above this cap the Market answers `AGENT_SPEND_LIMIT_EXCEEDED`. Only oneM2M orders go without both flags.
+- Always pass the approved amount as `--budget-amount` with `--budget-currency`. The provider can charge more than the quote, so also keep the pairing's limits low. Only oneM2M orders go without both flags.
+- The order exists before the CLI asks. After a no, an error or a stop, check `scale order status` before you order again.
 - Never pay before the order, and never pass `--payment-tx-hash`, `--payment-chain`, `--payment-token` or `--skip-payment`. Every run creates a new order, and an earlier payment does not count.
 
 Flags: `--machine-id`, `--agent-pairing-id`, `--pairing-token-file`, `--search-id`, `--quote-id`, `--operation`, `--input <json file>`, `--budget-amount`, `--budget-currency`. `PEAQOS_ORDER_STEP_DELAY_SEC` pauses between the steps.
@@ -502,7 +503,7 @@ peaqos monetize opt-out <decimal-id>
 
 The key is a decimal machine ID or `did:peaq:<decimal machine id>`. `status` is a public read. The two writes are signed off-chain decisions, ask first and accept `--yes`. The CLI signs with the active OWS wallet, or with `PEAQOS_PRIVATE_KEY` when no wallet is selected, and the signer must be the machine's current **owner or DID controller**. For a Solana-homed machine only the OWS wallet of the current owner can sign.
 
-The state starts at `PENDING`. After a timeout the decision may already be stored: rerun the same command, it reads first and does not send twice.
+The state starts at `PENDING`. After a timeout the decision may already be stored: read `status` first.
 
 | Situation | Exit |
 | :-- | :-- |
@@ -634,3 +635,4 @@ Read from the shell or from `.env` in the working directory. An exported variabl
 | 1 | User or validation error | Bad flag values, invalid DID, declined prompt |
 | 2 | Network, RPC or on-chain error | Connection failure, revert, open transaction, API 404 or 503. Also an unknown option |
 | 3 | Configuration error | Missing setting, wrong deployment, missing extra |
+| 4 | `DEPLOYMENT_GENERATION_UNSUPPORTED` | The selected deployment does not have this operation |

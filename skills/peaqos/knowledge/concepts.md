@@ -9,7 +9,7 @@ when talking to non-technical operators; use the technical versions with develop
 
 **Technical:** `did:peaq:<decimal machine id>`. The ID is `uint256(keccak256(abi.encode(machineType, credentialSubject)))`. Those two identity inputs cannot change. CLI activation and machine status serialize IDs as decimal strings.
 
-The DID document contains `verificationMethods`, `authentication` and `serviceEndpoints`. See `GUIDE.md#did-document` for the schema. Documentation and API URLs belong in service endpoints.
+The DID document contains `verificationMethods`, `authentication` and `serviceEndpoints`. See the [schema](../GUIDE.md#did-document). Documentation and API URLs belong in service endpoints.
 
 **Plain English:** A permanent identity for the machine, independent of its owner's wallet. (An operator DID, `did:peaq:0x<address>`, names a wallet, not a machine.)
 
@@ -202,7 +202,7 @@ After execution, the buyer confirms or disputes:
 
 Stream is the *data* side of the machine economy: a machine signs the data it produces, encrypts it, and sells access. Where Scale lets a machine **buy services**, Stream lets it **sell data**.
 
-**Plain English:** The machine's sensor output becomes a product. Buyers can verify the data really came from that machine before paying, and they can only decrypt what they've been granted.
+**Plain English:** The machine's sensor output becomes a product. Every chunk is signed, and buyers can only decrypt what they've been granted. Before paying, ask the seller to show that the signing key belongs to the machine.
 
 ---
 

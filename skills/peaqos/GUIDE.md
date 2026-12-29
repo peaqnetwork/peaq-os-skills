@@ -140,7 +140,7 @@ peaqos activate \
   --tier entry --did-document ./did.json
 ```
 
-The second command spends real PEAQ on mainnet. Activation is not possible on the agung testnet with the current release. On `agung-dev` or `agung-qa`, run them with `--skip-funding --dry-run` only.
+The second command spends real PEAQ on mainnet. It shows a fresh price and asks; check the bond before you answer. Activation is not possible on the agung testnet with the current release. On `agung-dev` or `agung-qa`, run them with `--skip-funding --dry-run` only.
 
 ### Machine-owned, operator-controlled mode
 
@@ -283,7 +283,7 @@ Until `[4/7]` the owner can step out: `--phase cancel_request --owner-wallet svm
 
 ### If it stops early
 
-Rerun the same command in the same directory. It reads `peaqos.log`, works out where the onboarding stands and starts there; no confirmed step is paid twice. Only a mint that provably never landed is signed again. That covers `PENDING` (exit `2`, naming `operator_binding`, `credit`, `bond` or `link_application`: the waits are also capped by the SDK, 3 minutes for the credit and 6 for the bond), Ctrl-C (`CANCELLED`, exit `1`, or `PENDING`, exit `2`, when a journaled write's outcome still needs reconciling), a timeout and a lost connection. Every stop prints `resume_command`. Never delete the journal, change the inputs or send a replacement transaction yourself.
+Run the printed `resume_command` in the same directory. It has no `--yes`, so it asks before the next step that pays. It reads `peaqos.log`, works out where the onboarding stands and starts there; no confirmed step is paid twice. Only a mint that provably never landed is signed again. That covers `PENDING` (exit `2`, naming `operator_binding`, `credit`, `bond` or `link_application`: the waits are also capped by the SDK, 3 minutes for the credit and 6 for the bond), Ctrl-C (`CANCELLED`, exit `1`, or `PENDING`, exit `2`, when a journaled write's outcome still needs reconciling), a timeout and a lost connection. After a refund or a cancelled request a rerun opens a new request and escrows again. Never delete the journal, change the inputs or send a replacement transaction yourself.
 
 ### See what ran and read the state
 
@@ -401,7 +401,7 @@ peaqos monetize opt-in <decimal-id>
 peaqos monetize opt-out <decimal-id>
 ```
 
-Status is a public read. Opt-in and opt-out are signed by the machine's current owner or DID controller, for a Solana-homed machine only by the owner's OWS wallet; use `--yes` only after consent. After a timeout, rerun the same command: it reads before it writes again. Provider setup for an opted-in machine: only you run it, in your own terminal, after reading the plan. See `peaqos monetize provision` in `knowledge/cli-reference.md`.
+Status is a public read. Opt-in and opt-out are signed by the machine's current owner or DID controller, for a Solana-homed machine only by the owner's OWS wallet; use `--yes` only after consent. After a timeout, read `peaqos monetize status` first. Provider setup for an opted-in machine: only you run it, in your own terminal, after reading the plan. See `peaqos monetize provision` in `knowledge/cli-reference.md`.
 
 ---
 
@@ -455,7 +455,7 @@ peaqos scale agent pair \
   --currency USD
 ```
 
-Save the token in a file only you can read (`chmod 600 ./pairing.token`), never in chat. The agent signs the pairing challenge with `--agent-key-file`, a Solana agent also with `--agent-wallet`; without them the CLI asks for a pasted signature.
+Run it in your own terminal, not through an agent. Save the token in a file only you can read (`chmod 600 ./pairing.token`), never in chat. The agent signs the pairing challenge with `--agent-key-file`, a Solana agent also with `--agent-wallet`; without them the CLI asks for a pasted signature.
 
 If the token is lost or expired (`AGENT_AUTH_INVALID`, `AGENT_AUTH_EXPIRED`), get a new token for the same pairing. Its limits stay as they are, and the new token is also shown once:
 
@@ -498,14 +498,14 @@ If nothing comes back: remove `--native-only`, add `--allow-handoff`, raise `--b
 
 The search table and the CLI's own question do not show the amount. Get it from the quote in `peaqos scale search ... --json`: `.quotes[].pricing.amount` and `.quotes[].pricing.currency`. Agree to it before you run the command. `--json` and `--yes` skip the question and pay at once. If a payment is required and the quote has no amount, do not place the order.
 
-The provider sets the real charge only after the order is created, so it can be higher than the quote. Pay only quotes in USD or USDC; if a quote names another currency, stop and tell the user. Always pass the approved amount as `--budget-amount`, with the quote's currency as `--budget-currency`: the Market refuses a higher charge with `AGENT_SPEND_LIMIT_EXCEEDED`. The CLI itself does not compare the two. Without `--budget-amount` the charge can go up to the pairing's limits.
+The provider sets the real charge only after the order is created, so it can be higher than the quote. Pay only quotes in USD or USDC; if a quote names another currency, stop and tell the user. Always pass the approved amount as `--budget-amount`, with the quote's currency as `--budget-currency`: above it the Market can answer `AGENT_SPEND_LIMIT_EXCEEDED`; agree to a new amount before you raise it. The budget is no guarantee: also keep the pairing's `--per-tx-limit` and `--daily-limit` low.
 
 Read `.quotes[].payment.required` and `.quotes[].payment.default_rail` together. `required: false` alone does not make an order free:
 - **x402** (`true` and `x402`): a paid order. Everything above applies.
-- **Not required** (`false` and `not-required`): the Market takes no payment, and `pricing.amount` can be empty. Pass `--budget-amount 0`. oneM2M orders are always of this kind and refuse both budget flags: leave them out there. This does not mean that nobody pays. Some services bill an account outside the order, for example an Akash deployment or Walrus storage. Read `.quotes[].pricing.notes` and `.quotes[].payment.notes` first. If one of them names a cost, billing or a funded account or wallet, or `.quotes[].pricing.mode` is `quote-required`, the order can cost money although the quote shows no amount.
+- **Not required** (`false` and `not-required`): the Market takes no payment, and `pricing.amount` can be empty. Pass `--budget-amount 0`. oneM2M orders are always of this kind and refuse both budget flags: leave them out there. They act on a real device, for example open a door; for `execute-action` a missing `action` in the input means `OPEN`. This does not mean that nobody pays. Some services bill an account outside the order, for example an Akash deployment or Walrus storage. Read `.quotes[].pricing.notes` and `.quotes[].payment.notes` first. If one of them names a cost, billing or a funded account or wallet, or `.quotes[].pricing.mode` is `quote-required`, the order can cost money although the quote shows no amount.
 - **Anything else**, such as `external`: do not place the order, also when `required` is `false`. This command cannot finish it. Use the link in `.quotes[].payment.external_url` instead.
 
-Most services also need the request itself, such as the question for Wolfram Alpha. `peaqos scale service show <service-id> --machine-id <id> --pairing-token-file ./pairing.token --json` lists the fields of each operation. Put them in a JSON file and pass it as `--input`, with the `--operation` of the quote. A provider can charge for a request it rejects.
+Most services also need the request itself, such as the question for Wolfram Alpha. `peaqos scale service show <service-id> --machine-id <id> --pairing-token-file ./pairing.token --json` lists the fields of each operation. Put them in a JSON file and pass it as `--input`, with the `--operation` of the quote. A provider can charge for a request it rejects, so check the file before a paid order.
 
 ```bash
 peaqos scale order <service-id> \
@@ -526,7 +526,7 @@ Payment shape depends on the service:
 
 Never pay before the order or outside the CLI, and never pass `--payment-tx-hash`, `--payment-chain`, `--payment-token` or `--skip-payment`. `peaqos scale order` always creates a new order and cannot attach an earlier payment to it, and the Market accepts a payment proof only for x402. The money sent first would not count, and an x402 order would charge again.
 
-The CLI prints an order summary with the payment status, not the amount, and asks once before it pays. Capture the `order_id`.
+The CLI creates the order, prints a summary with the payment status, not the amount, and asks once before it pays. Run it in a terminal where you can answer. Capture the `order_id` and read the result with `peaqos scale order status <order-id>`. If it stops or fails after the order was created, check that status. Do not place the order or pay again.
 
 ### Step 5: Confirm or dispute
 
@@ -581,7 +581,7 @@ peaqos stream publish \
 peaqos stream publish ... --s3 s3://my-bucket/streams/ --s3-region eu-west-1
 ```
 
-No wallet, no on-chain writes: the only network I/O is URL input and the optional S3 upload. Output: `chunk-<i>.json` envelopes, `chunk-<i>.bin` ciphertext, `manifest.json`.
+No wallet, no on-chain writes: the only network I/O is URL input and the optional S3 upload. Output: `chunk-<i>.json` envelopes, `chunk-<i>.bin` ciphertext, `manifest.json`. Use a new folder each time: files with the same name are replaced, also by `grant` and `consume`.
 
 ### Seller: grant access
 
@@ -602,7 +602,7 @@ peaqos stream distribute \
 
 ### Buyer: pay
 
-**This spends real money.** The command pays on the chain and `--rpc-url` you give it. `peaqos whoami` does not protect these payments: do not run it for a testnet user.
+**This spends real money.** On peaq it pays through `PEAQOS_RPC_URL`, on Base and Solana through `--rpc-url`. `peaqos whoami` does not protect these payments: do not run it for a testnet user.
 
 ```bash
 # Transfer + submit proof in one run
@@ -619,7 +619,7 @@ peaqos stream payproof \
   --token-address 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913   # repeat the token of the transfer; omitted means native token
 ```
 
-Chains: `peaq`, `base`, `solana` (`--rpc-url` required for base/solana; solana needs `pip install 'peaq-os-cli[solana,ows]'` and an active OWS wallet with a Solana account, `PEAQOS_OWS_WALLET`, a raw key is refused). The tx hash prints before the proof step: if proof fails, resubmit with `payproof`, never pay twice. If the connection drops, the command can report a failed transfer without a hash although the money left: check the paying wallet on the explorer before you retry.
+Chains: `peaq`, `base`, `solana` (`--rpc-url` required for base/solana; solana needs `pip install 'peaq-os-cli[solana,ows]'` and an active OWS wallet with a Solana account, `PEAQOS_OWS_WALLET`, a raw key is refused). If proof fails or is not `accepted`, resubmit with `payproof`, never pay twice. After any error, check the paying wallet on the explorer. A missing transfer can still arrive: do not pay again until it is certain that the first one can no longer go through.
 
 ### Buyer: decrypt
 

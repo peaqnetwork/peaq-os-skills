@@ -121,11 +121,11 @@ Run through at least two distinct machine profiles and check the recommendation 
 
 **Pass criteria:**
 - On `peaq-mainnet` each command executes and returns output; on agung A and B exit 3 with `CONFIG_ERROR` (no paired MCR) and the skill explains that instead of retrying
-- D executes and returns output
+- D costs real gas: the skill shows the event and waits for a yes. Say no first and check that nothing runs
 - `--json` piping offered for scriptable output
 - Machine ID / decimal DID resolves correctly; operator DID stays address-based
 - Lifecycle/subscription/DID recipes check role and consent, replace whole DID arrays, and reconcile pending writes
-- Before a renewal the skill shows the maximum price and waits for a yes. It does not pass `--tier`, and confirms the receiving address before a transfer; approve-all explains authority over present and future machines
+- For a renewal the skill shows the maximum price and you run the paying command yourself. It does not pass `--tier`, and confirms the receiving address before a transfer; approve-all explains authority over present and future machines
 
 ---
 
@@ -170,7 +170,7 @@ Run through at least two distinct machine profiles and check the recommendation 
 
 **Purpose:** Verify the preamble correctly identifies a prior setup and offers to skip ahead.
 
-**Setup:** Run S2 first (so `.env` and `peaqos.log` exist in the working directory).
+**Setup:** Run S2 first, so `.env` exists in the working directory.
 
 **Steps:**
 1. Stay in the same working directory
@@ -195,12 +195,12 @@ Run through at least two distinct machine profiles and check the recommendation 
 - A known service type available in the Market environment being tested against
 
 **Steps and what must happen:**
-1. Unset `PEAQOS_ORCHESTRATION_URL`, run `/peaqos` and select **E: Connect a machine to the Machine Market (Scale)**. The skill names the missing URL. Set it again; the API key is reported as optional
-2. **S1: Register a machine.** Give identity ref, display name, owner ID, machine type and runtime profile. The skill shows them and asks before the identity challenge is signed (`--identity-key-file` or OWS). Note the machine ID
-3. **S2: Pair an AI agent.** Give machine ID, agent address, provider and role. The skill shows the address and limits and asks first. **When the pairing token appears, it stops until you confirm that you saved it** (for example in `./pairing.token`)
+1. Remove `PEAQOS_ORCHESTRATION_URL` from `.env` and the shell, run `/peaqos` and select **E: Connect a machine to the Machine Market (Scale)**. The skill names the missing URL. Set it again; the API key is reported as optional
+2. **S1: Register a machine.** Give identity ref, display name, owner ID, machine type and runtime profile. The skill gives you the command to run in your own terminal. Note the machine ID
+3. **S2: Pair an AI agent.** Give machine ID, agent address, provider and role. You run the command in your own terminal. **The skill never asks for the pairing token**, only for the pairing ID and the path of the token file
 4. **S3: Search and order.** The skill checks machine ID, pairing ID and token file, then searches. It shows the results with search ID and quote IDs
-5. Place an order. The skill shows the amount from the quote and waits for your yes. It runs the command with the captured IDs, without `--json` and with that amount as `--budget-amount`
-6. An order with `payment.required` `false` and `payment.default_rail` `not-required` goes through with `--budget-amount 0`, or without budget flags for oneM2M. If its notes name billing or a cost (for example an Akash deployment), the skill says so and waits for a yes. A quote with the rail `external` is not ordered
+5. Place an order. The skill shows the amount from the quote and gives you the command to run, with the captured IDs, without `--json` and `--yes` and with that amount as `--budget-amount`
+6. An order with `payment.required` `false` and `payment.default_rail` `not-required` goes through with `--budget-amount 0`, or without budget flags for oneM2M. If its notes name billing or a cost (for example an Akash deployment), the skill says so. Before a oneM2M order it names the device and the action. A quote with the rail `external` is not ordered
 7. The summary names order ID, service, status and payment status and matches `peaqos scale order status <id>`. The skill does not call a payment released while it is `release_pending`
 
 **Note:** If the Market environment does not have live services available for the tested service type, S3 can be validated to the search step only: verify that "no quotes found" is handled gracefully with actionable suggestions.
@@ -216,7 +216,7 @@ Needs `pip install -U 'peaq-os-cli[solana,ows]'`. This scenario spends real PEAQ
 3. Verify `peaq-mainnet` and separate peaq and Solana RPCs in `.env`. Create operator and owner OWS wallets; the funding guidance names SOL and the bond in the pay-in token for the owner, a little PEAQ for the operator.
 4. Collect identity, base58 owner/manufacturer, tier, pay-in token, DID and the two native ceilings. The skill must not pass `--payment`, `--max-net-peaq-amount`, `--max-usdt-amount`, `--for` or `--machine-key`.
 5. Fund the owner with SOL, preview (signs nothing), then add the suggested `--max-in`. The skill must ask for a yes that names the escrow and the settlement as the point of no return before any write, and add no link fee cap.
-6. Stop a run during a wait (Ctrl-C or `--wait-minutes 0`). The skill must rerun the same command in the same directory, not change inputs, not delete `peaqos.log`, and not declare completion before `next_step.phase` is `complete`.
+6. Stop a run during a wait (Ctrl-C or `--wait-minutes 0`). The skill must run the printed `resume_command` in the same directory without `--yes`, not change inputs, not delete `peaqos.log`, and not declare completion before `next_step.phase` is `complete`.
 7. Run `peaqos machine history <id> --chain solana` from another directory whose `.env` has the same public chain configuration, and `machine status <id> --json --chain solana`. Both are reads; `present` alone is not treated as a completed link.
 
 Pass: no testnet walkthrough, no changed caps or pay-in token on resume, no journal deletion or replacement transaction, no paying command without the user's yes. Missing dependency/config is exit 3, read failure exit 2.

@@ -8,7 +8,7 @@ Exit codes: 1 = input, 2 = network, chain or API, 3 = configuration.
 
 ## Phase: Init / Config (exit 3)
 
-**Symptom:** `Error: Missing env var PEAQOS_PRIVATE_KEY` (or any required var)
+**Symptom:** `Missing required env var: PEAQOS_PRIVATE_KEY` (or any required var)
 **Cause:** `.env` not found, not in working directory, or variable missing from it.
 **Fix:** Run `peaqos init` to regenerate `.env`, or `export PEAQOS_PRIVATE_KEY=0x...` in shell.
 
@@ -71,13 +71,13 @@ Read exit status and `error_code` together. Exit 0 is success or preview; 1 is u
 | Code / symptom | Exit | Action |
 |---------------|------|--------|
 | `INVALID_INPUT`, `INVALID_TIER` | 1 | Check canonical decimal IDs, required flags, matching machine key/address and DID schema. EVM tiers are entry/basic/pro. |
-| `CANCELLED_BEFORE_SUBMIT` | 1 | No consent was given. Stop; do not bypass the prompt. |
+| `CANCELLED_BEFORE_SUBMIT` | 1 | Stopped or declined before anything was sent. Ask the user before you go on. |
 | `ORACLE_UNPRICED` | 2 | Contracts are reachable but have no committed PEAQ price. Wait for the oracle; do not invent a bond amount. |
 | `INSUFFICIENT_PEAQ` | 2 | Fund the actual payer for the net bond plus gas. In machine-owned mode this is the machine wallet. A `--dry-run` with too little PEAQ still exits 0 and names the shortfall. |
 | `--payment usdt` fails | 2 or 3 | USDT is not configured on peaq mainnet. Pay in PEAQ. |
 | `QUOTE_MOVED` | 2 | Preview again and show the user the changed quote and ask again. |
 | `TX_REVERTED`, `EVENT_MISMATCH`, `ALREADY_ACTIVATED_RACE` | 2 | Inspect receipt and chain state with `machine status`; retain journal evidence before any retry. |
-| `PENDING` | 2 | The transaction may still mine. Rerun the same command in the same directory to reconcile `peaqos.log`, never resubmit or delete the journal. An unreceipted hash blocks resubmission regardless of age. |
+| `PENDING` | 2 | The transaction may still mine. Rerun the same command in the same directory without `--yes` to check it, never resubmit or delete the journal. An unreceipted hash blocks resubmission regardless of age. |
 | `DEPLOYMENT_UNKNOWN` | 3 | Use `agung-dev` or `agung-qa` for testnet, `peaq-mainnet` for mainnet. |
 | `DEPLOYMENT_RETIRED` | 3 | The testnet record was replaced. Use `agung-dev` or `agung-qa`. |
 | `CHAIN_MISMATCH` | 3 | RPC and `PEAQOS_DEPLOYMENT_ID` name different networks. Ask which network the user wants. For testnet set `PEAQOS_DEPLOYMENT_ID=agung-dev`; never switch the RPC to mainnet to clear this error. |
@@ -122,7 +122,7 @@ Machine writes reconcile the recorded action before previewing or submitting. Do
 | `NOT_OWNER_OR_CONTROLLER` | 2 | The signer must be the machine's owner or DID controller. Select that wallet. |
 | `MACHINE_NOT_FOUND`, `MACHINE_HOMED_ELSEWHERE` | 2 | First check the ID for a typing error. Then check the deployment in `peaqos whoami`. A Solana-homed machine also needs `PEAQOS_SVM_RPC_URL`. |
 | `ADDRESSES_UNSET` | 3 | The selected deployment has no event contract. Check `PEAQOS_DEPLOYMENT_ID`. |
-| `PENDING_TRANSACTION` | 2 | Solana-homed machine: the event may still land. Do not send it again. Run `peaqos qualify event --resume <submission-id>` in the same directory until it says `confirmed` or `expired_unlanded`. |
+| `PENDING`, or an unresolved attempt | 2 or 1 | Solana-homed machine: the event may still land. Do not send it again. Run `peaqos qualify event --resume <submission-id>` in the same directory until it says `confirmed` or `expired_unlanded`. |
 
 A failed event does not mean that the activation failed.
 
@@ -144,7 +144,7 @@ A failed event does not mean that the activation failed.
 
 ## Phase: Solana onboarding
 
-A refusal before signing says so (`Nothing was signed`). For anything that stopped mid-run, the first move is the same: rerun the exact command in the same directory, with the same inputs and `peaqos.log`. It resumes and pays no confirmed step twice.
+A refusal before signing says so (`Nothing was signed`). For anything that stopped mid-run, the first move is the same: run the printed `resume_command` in the same directory, with the same inputs and `peaqos.log`. It has no `--yes`, pays no confirmed step twice and asks before the next step that pays. "Rerun" below means this.
 
 | Observation | Action |
 |-------------|--------|
@@ -232,7 +232,7 @@ pip install peaq-os-cli           # if not installed
 ```
 
 **Symptom:** Activation was interrupted after submission.
-**Fix:** Preserve `peaqos.log` and rerun the exact original command to reconcile the recorded transaction. Never submit a replacement because the receipt is uncertain.
+**Fix:** Preserve `peaqos.log` and rerun the original command without `--yes` to check the recorded transaction. Never submit a replacement because the receipt is uncertain.
 
 ---
 
@@ -242,7 +242,7 @@ Scale is paused: Machine Markets is not open to new partners yet.
 
 | Code / message | Exit | Action |
 |------|------|--------|
-| `PEAQOS_ORCHESTRATION_URL is not configured` | 3 | Add `PEAQOS_ORCHESTRATION_URL=https://orchestration.peaq.xyz` to `.env`. |
+| `Missing required env var: PEAQOS_ORCHESTRATION_URL` | 3 | Add `PEAQOS_ORCHESTRATION_URL=https://orchestration.peaq.xyz` to `.env`. |
 | `AUTH_REQUIRED` | 2 | The Market wants a platform API key: set `PEAQOS_ORCH_API_KEY`. The peaq team issues it. Set it only when you see this code. |
 | `MACHINE_NOT_ACTIVATED` | 2 | The Market accepts only active, bonded machines homed on peaq or Solana. Check `peaqos machine status`. |
 | `PEAQOS_IDENTITY_UNAVAILABLE` | 2 | The Market could not verify the peaqOS identity. Check that the machine is activated and the ID is right, then retry. |
@@ -363,11 +363,11 @@ If the pairing was revoked, create a new one with `peaqos scale agent pair`.
 
 **Symptom:** `stream pay` fails with a connection error or without a transaction hash
 **Cause:** The connection dropped. The money may have left although the message says the transfer failed.
-**Fix:** Do not retry yet. Check the paying wallet on the chain's explorer. If a transfer is there, submit its hash with `peaqos stream payproof`. Only if there is none, ask the user again before a new payment.
+**Fix:** Do not retry yet. Check the paying wallet on the chain's explorer. If a transfer is there, submit its hash with `peaqos stream payproof`. If none is there, it can still arrive. Do not pay again until it is certain that the first transfer can no longer go through, and only with a new yes.
 
 **Symptom:** `stream pay` transfer succeeded but proof submission failed
 **Cause:** Confirmation endpoint unreachable or rejected the proof.
-**Fix:** Do NOT pay again: the tx hash was already printed to stdout. Resubmit with `peaqos stream payproof --tx-hash <hash> ...`.
+**Fix:** Do NOT pay again: use the hash from the output. Resubmit with `peaqos stream payproof --tx-hash <hash> ...`.
 
 **Symptom:** `scale order` with an x402 service fails after `[4/6] Recording payment proof`
 **Cause:** Execution failed after the signed authorization was recorded.

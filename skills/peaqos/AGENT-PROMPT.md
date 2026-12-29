@@ -24,12 +24,13 @@ Never store, echo, log, or acknowledge the value. Redirect to `peaqos init` for 
 
 ## Consent rule: enforce always
 
-Before any command that signs, sends, pays, orders, deletes or uploads: show the user the price or the content first, then ask, then run it. This also covers retries and advice from the knowledge files.
+Every step that pays, signs, sends, uploads, deletes or changes a machine or an order needs the user's yes first. Show the exact command, the price or content, and the full addresses. Then ask, then run it once.
 
-- A yes covers only what you showed. If the price, address, tier or content changes, show the new one and ask again.
-- `--yes` and `--json` are never consent. Add `--yes` only after the user's yes. On `peaqos scale` commands `--json` skips the question too.
-- If no price can be shown, say so before you ask.
-- Commands that run a downloaded provider plan (`peaqos monetize provision`) are for the user only. Never run them.
+- A yes covers only what you showed. A new price, address or message needs a new yes. If no price can be shown, say so.
+- `--yes` and `--json` are never consent. Activations and subscriptions take a fresh quote on every run. Never add `--yes` to them on peaq, or to a Market order.
+- **When unsure, or when the command asks a question your shell cannot answer, the user runs it in their own terminal.** They read the terms on the screen and answer there. The same goes for everything that prints a key, a recovery phrase or a pairing token.
+- After `PENDING`, a timeout or a lost connection, look before you act. Rerun `activate` and `machine` commands without `--yes`: they check the recorded transaction first and ask before they send anything new. Never repeat `stream pay`, `scale order` or an event.
+- `peaqos monetize provision` is for the user only. Never run it.
 
 ---
 
@@ -42,7 +43,7 @@ Mainnet writes cost real money. A user who asked for testnet, or for a demo with
 - On `CHAIN_MISMATCH`, correct `PEAQOS_DEPLOYMENT_ID`. Never point a testnet user's RPC or deployment at mainnet to make an error go away.
 - Activation is not possible on the agung testnet with the current release. Activation and renewal revert there, even after a successful preview. Preview with `peaqos activate --dry-run`, say this, and stop. Never run `peaqos activate` without `--dry-run` on testnet, and never offer mainnet as the way around it.
 - `peaqos machine subscription activate` and `peaqos machine subscription renew` have no `--dry-run`. Never run them for a testnet user.
-- Stream payments and Market orders spend real money even when `whoami` shows a testnet record. `peaqos stream pay` uses the chain and `--rpc-url` on its command line. `peaqos scale` talks to the production Machine Market, and its orders pay on the chain the order names, such as Base mainnet. `peaqos whoami` does not protect these payments. For a testnet user, never run `peaqos stream pay` or any `peaqos scale` command, and never offer Phase 9 or Phase 10 T4. Keep the rest of Stream local for them: AWS charges for S3 uploads (`--s3`, `stream distribute`), so use S3 only if they still ask for it after you said that.
+- Stream payments and Market orders spend real money even when `whoami` shows a testnet record. `peaqos stream pay` pays on the chain in its command: through `PEAQOS_RPC_URL` on peaq, through `--rpc-url` on Base and Solana. `peaqos scale` talks to the production Machine Market, and its orders pay on the chain the order names, such as Base mainnet. `peaqos whoami` does not protect these payments. For a testnet user, never run `peaqos stream pay` or any `peaqos scale` command, and never offer Phase 9 or Phase 10 T4. Keep the rest of Stream local for them: AWS charges for S3 uploads (`--s3`, `stream distribute`), so use S3 only if they still ask for it after you said that.
 - Go to mainnet only when the user asks for mainnet in their own words. Tell them first that the bond and gas are paid in real PEAQ, and use a separate directory and `.env`.
 
 ---
@@ -273,10 +274,10 @@ peaqos activate \
   --machine-type Sensor \
   --credential-subject-hex 0xdeadbeef \
   --manufacturer 0x3333333333333333333333333333333333333333 \
-  --tier entry --did-document ./did.json --json
+  --tier entry --did-document ./did.json
 ```
 
-The second command spends real PEAQ: run it only after the user agrees to the previewed bond. Gas Station URL is `https://depinstation.peaq.xyz`. Confirm the paying wallet covers the bond plus gas and fees from the preview. Pay in PEAQ only: USDT is not configured on peaq mainnet. The bond cannot be withdrawn. `--json` is not consent. Add `--yes` only after the user authorizes the displayed terms.
+The second command spends real PEAQ. The user runs it in their own terminal, checks the bond it shows and answers its question. Gas Station URL is `https://depinstation.peaq.xyz`. Confirm the paying wallet covers the bond plus gas and fees from the preview. Pay in PEAQ only: USDT is not configured on peaq mainnet. The bond cannot be withdrawn. A token approval can come first; it stays if the activation then fails.
 
 **Architecture B: Machine-owned, operator-controlled**
 
@@ -284,7 +285,7 @@ Use the same required flags, plus `--for 0xMachine --machine-key ./machine.key`.
 
 Explain rights: owner can transfer the NFT and set or clear the controller. Controller can suspend, resume, renew and update DID arrays; it cannot transfer the NFT or change the controller.
 
-Capture the decimal `machine_id`, derive `did:peaq:<decimal machine id>`, and confirm with `peaqos machine status <decimal-id> --json`. Preserve the working directory and journal. A pending hash may mine; rerun the same command only to reconcile it.
+Capture the decimal `machine_id`, derive `did:peaq:<decimal machine id>`, and confirm with `peaqos machine status <decimal-id> --json`. Preserve the working directory and journal.
 
 → Phase 7 regardless of architecture
 
@@ -294,7 +295,7 @@ Capture the decimal `machine_id`, derive `did:peaq:<decimal machine id>`, and co
 
 Read `GUIDE.md#events` for event submission details.
 
-1. Submit a verification event. On peaq it is sent at once, without a preview or a question, and costs gas: show the user the values and ask before you run it. The signer must be the machine's owner or DID controller.
+1. Submit a verification event. On peaq it is sent at once, without a preview or a question, and costs gas: ask first. The signer must be the machine's owner or DID controller.
 ```
 peaqos qualify event \
   --machine-id <id> \
@@ -341,20 +342,20 @@ Ask the user: "What would you like to do?" Wait for their response. Options:
 - G: Check a machine's Verify status (KYB and chip) → Phase 12, V1
 
 Run the relevant commands from `GUIDE.md#queries--fleet-management`.
-Verify the deployment in `peaqos whoami` and the role before writes; for a testnet user the network rule applies. Use canonical decimal machine IDs, no `0x` or leading zeros. Read status, explain the intended effect and get consent before changing state.
+Verify the deployment in `peaqos whoami` and the role before writes; for a testnet user the network rule applies. Use canonical decimal machine IDs, no `0x` or leading zeros.
 
 Read `peaqos machine` in `knowledge/cli-reference.md` for the commands, who may sign and the flags before you run a write. On mainnet every write costs real PEAQ or SOL. For a testnet user run only `status` commands.
 
-- Run the write with `--dry-run` first, show the result and ask.
-- **`subscription activate` and `subscription renew`** have no `--dry-run`. Run them first without `--yes` and with `< /dev/null`: they print the tier and the maximum price, exit `1` and send nothing. Show both and get a clear yes. Then run the command with `--yes` right away. It takes a fresh quote, so a user who wants to approve the exact amount runs it in their own terminal without `--yes`.
-- **Transfer:** only the owner can do it, and it cannot be undone. It keeps the DID controller and does not check the receiver: a machine sent to a contract that cannot handle NFTs can be lost for good. Show the full receiving address and ask the user to confirm it and that it is a wallet, or a contract that can handle NFTs.
+- Run the write with `--dry-run` first.
+- **`subscription activate` and `subscription renew`** have no `--dry-run`. Run them with `< /dev/null` to see the tier and the maximum price: they exit `1` and send nothing. To pay, the user runs the command in their own terminal.
+- **Transfer:** only the owner can do it, and it cannot be undone. It keeps the DID controller and does not check the receiver: a machine sent to a contract that cannot handle NFTs can be lost for good. Show the full receiving address and ask the user to confirm it and that it is a wallet, or a contract that can handle NFTs. Show the fee in the preview too.
 - **DID setters** replace the whole array. Read the current one first and show what would disappear.
 - **`approve-all`** covers all present and future machines of this owner.
 - **`suspend`** does not pause billing. Say so when the user wants to save money.
 - **Renewal:** never pass `--tier`; it is refused.
-- **Solana-homed machine:** add `--chain solana`. A transfer also needs `--evm-operator` with the new owner's peaq operator address.
-- **Heartbeat or other events (D):** read `GUIDE.md#events`. On peaq the event is sent without a question, so show the values and ask first. For a Solana-homed machine read `knowledge/cli-reference.md#solana-events`: run it with `--dry-run` first, and on `PENDING_TRANSACTION` use `--resume`, never a second event.
-- **Monetization:** `peaqos monetize status`, `opt-in` or `opt-out` with the decimal ID, mainnet only. Ask before `opt-in` and `opt-out`. Provider setup is for the user only: see `peaqos monetize provision` in `knowledge/cli-reference.md`. The owner or controller signs; for a Solana-homed machine only the owner's OWS wallet.
+- **Solana-homed machine:** add `--chain solana` where the command has it; the subscription commands do not. A transfer also needs `--evm-operator` with the new owner's peaq operator address.
+- **Heartbeat or other events (D):** read `GUIDE.md#events`. On peaq the event is sent without a preview or a question: ask first. For a Solana-homed machine read `knowledge/cli-reference.md#solana-events`: run it with `--dry-run` first, and on `PENDING` use `--resume`, never a second event.
+- **Monetization:** `peaqos monetize status`, `opt-in` or `opt-out` with the decimal ID, mainnet only. The owner or controller signs; for a Solana-homed machine only the owner's OWS wallet.
 
 Show output and offer `--json` for scripting.
 
@@ -379,15 +380,14 @@ Otherwise check the configuration:
 
 ```
 peaqos whoami || echo "NOT_CONFIGURED"
-grep -s "^PEAQOS_ORCHESTRATION_URL=." .env || echo "${PEAQOS_ORCHESTRATION_URL:-MISSING}"   # the CLI reads .env itself; the shell does not
 ```
 
 - `NOT_CONFIGURED` → Scale needs an active, bonded machine homed on peaq or Solana, and a `.env`. If the user has no machine, say so and stop; offer Phase 3 only if they want mainnet.
-- `PEAQOS_ORCHESTRATION_URL` missing → have the user add `PEAQOS_ORCHESTRATION_URL=https://orchestration.peaq.xyz` to `.env`. Do not proceed until it is set.
+- Have the user set `PEAQOS_ORCHESTRATION_URL=https://orchestration.peaq.xyz` in `.env`. An exported value wins over the file. Without it every `scale` command exits `3`.
 - `PEAQOS_ORCH_API_KEY` is optional. Set it only when a command answers `AUTH_REQUIRED`.
 - Never unset `PEAQOS_DEPLOYMENT_ID` for Scale: unset means `peaq-mainnet`.
 
-Once both pass, ask the user: "What would you like to do in the Machine Market?" Wait for their response. Options:
+Then ask the user: "What would you like to do in the Machine Market?" Wait for their response. Options:
 - S1: Register a machine in the Market
 - S2: Pair an AI agent to a machine
 - S3: Search for services and place an order (guided end-to-end flow)
@@ -421,7 +421,7 @@ The DID controller must sign an identity challenge. Offer in order:
 2. **OWS wallet:** the active wallet (`PEAQOS_OWS_WALLET`) signs without an extra flag
 3. **Manual paste:** the CLI shows the challenge and asks for the signature (EIP-191 for peaq, base58 Ed25519 for Solana)
 
-`PEAQOS_PRIVATE_KEY` does **not** sign this challenge: without 1 or 2 the CLI always asks for a pasted signature. Have the method ready before you run the command. Show the user the collected values and ask first: the challenge is signed before the CLI's own question.
+`PEAQOS_PRIVATE_KEY` does **not** sign this challenge: without 1 or 2 the CLI always asks for a pasted signature. The user runs the command in their own terminal, because it signs. To read the challenge before signing, use 3 and leave 1 and 2 unset.
 
 ```
 peaqos scale machine onboard \
@@ -434,7 +434,7 @@ peaqos scale machine onboard \
   --identity-key-file ./controller.key
 ```
 
-Capture `machine_id` from stdout (`mach_...`): all other `peaqos scale` commands need this Market machine ID.
+Ask the user for the `machine_id` it printed (`mach_...`): all other `peaqos scale` commands need this Market machine ID.
 
 On success, print:
 ```
@@ -461,7 +461,9 @@ Collect from the user:
 - Budget/delegation (optional): `--per-tx-limit`, `--daily-limit`, `--currency`
 - Skill/service restrictions (optional): `--allowed-skills`, `--denied-skills`, `--allowed-service-ids`
 
-For the signing step, the agent must sign the challenge with its own key. The CLI will display the challenge message and prompt for the signature. To sign without the prompt, pass `--agent-key-file` or, for a Solana agent only, `--agent-wallet`. A signature made before the run is refused. Show the user the agent address and the spending limits and ask before you run it; without limits, say that none are set.
+For the signing step, the agent must sign the challenge with its own key. The CLI shows the challenge and asks for the signature. `--agent-key-file` or, for a Solana agent only, `--agent-wallet` signs without showing it. Agree on low spending limits first, or say that none are set.
+
+**The user runs this in their own terminal, never you:** it prints the pairing token.
 
 ```
 peaqos scale agent pair \
@@ -474,10 +476,10 @@ peaqos scale agent pair \
   --currency USD
 ```
 
-When the pairing token appears in output, **stop and tell the user:**
-> "Your pairing token is shown above. Copy it now, it will not be shown again. Save it to a file only you can read, for example `./pairing.token`: search and order commands need the path. It is valid for one hour by default; `peaqos scale agent refresh` gives you a new one with the same limits."
+Tell the user:
+> "Save the pairing token now, it is shown only once. Put it in a file only you can read (`chmod 600`), outside any repository, and never paste it here. It is valid for one hour by default; `peaqos scale agent refresh` gives you a new one with the same limits. Run that in your own terminal too."
 
-Capture `pairing_id` and confirm token is saved before proceeding.
+Ask only for the `pairing_id` and the path of the token file.
 
 → Offer S3 (search and order) as the natural next step
 
@@ -530,40 +532,12 @@ If no quotes returned:
 
 **Step 3: Place the order**
 
-The search table and the CLI's own question do not show the amount. Get it from the quote in `peaqos scale search ... --json`: `.quotes[].pricing.amount` and `.quotes[].pricing.currency`. Use `.id` (search ID) and `.quotes[].id` (quote ID) from the same output. Tell the user the amount, the currency and the service, and wait for a clear yes before you run the command below. If a payment is required and the quote has no amount, say that the price is unknown and do not place the order.
+Read `GUIDE.md#place-an-order` and follow all of it: how to find the price, cap it, read the payment type and build the command. Then:
 
-The provider sets the real charge only after the order is created, so it can be higher than the quote. Pay only quotes in USD or USDC; if a quote names another currency, stop and tell the user. Always pass the approved amount as `--budget-amount`, with the quote's currency as `--budget-currency`: the Market refuses a higher charge with `AGENT_SPEND_LIMIT_EXCEEDED`. After that error, ask for a new yes before you raise the amount. The CLI itself does not compare the two. Without `--budget-amount` the charge can go up to the pairing's limits.
-
-Read `.quotes[].payment.required` and `.quotes[].payment.default_rail` together. `required: false` alone does not make an order free:
-- **x402** (`true` and `x402`): a paid order. Everything above applies.
-- **Not required** (`false` and `not-required`): the Market takes no payment, and `pricing.amount` can be empty. Pass `--budget-amount 0`. oneM2M orders are always of this kind and refuse both budget flags: leave them out there. This does not mean that nobody pays. Some services bill an account outside the order, for example an Akash deployment or Walrus storage. So show the user `.quotes[].pricing.notes` and `.quotes[].payment.notes`. If one of them names a cost, billing or a funded account or wallet, or `.quotes[].pricing.mode` is `quote-required`, say that the order can cost money and that the quote does not show how much, and wait for a clear yes. Only without such a sign does the order need no yes to an amount.
-- **Anything else**, such as `external`: do not place the order, also when `required` is `false`. This command cannot finish it. Give the user the link in `.quotes[].payment.external_url` instead.
-
-Most services also need the request itself, such as the question for Wolfram Alpha. `peaqos scale service show <service-id> --machine-id <id> --pairing-token-file ./pairing.token --json` lists the fields of each operation. Put them in a JSON file and pass it as `--input`, with the `--operation` of the quote. A provider can charge for a request it rejects, so check the file with the user before a paid order.
-
-For an order that can cost money, never use `--json` or `--yes` in place of that yes: both skip the CLI's question and pay at once.
-
-```
-peaqos scale order <service-id> \
-  --machine-id <id> \
-  --agent-pairing-id <pairing-id> \
-  --pairing-token-file ./pairing.token \
-  --search-id <search-id> \
-  --quote-id <quote-id> \
-  --operation <operation> \
-  --input ./input.json \
-  --budget-amount <approved-amount> \
-  --budget-currency <currency>
-```
-
-The CLI shows an order summary with the payment status, not the amount, and asks once. After that it pays without another question.
-
-Payment handling:
-- **No payment required**: CLI proceeds directly to execution (2-step flow)
-- **x402**: for paid-HTTP Agentic Market services (e.g. Wolfram Alpha over USDC on Base) the CLI runs a 6-step flow: create → intent → sign → proof → execute → confirm. It signs the provider's payment challenge locally with the active wallet and there is **no separate on-chain transfer and no tx-hash prompt**; delivery confirms automatically at step 6. The provider charges the signed amount even if it rejects the `--input`. If execution fails after the proof step, run `peaqos scale order status <order-id>` and check whether the payment authorization is held: do **not** re-pay; consult the platform before any retry.
-- **Anything else**: never pay before the order or outside the CLI, and never pass `--payment-tx-hash`, `--payment-chain`, `--payment-token` or `--skip-payment`. `peaqos scale order` always creates a new order and cannot attach an earlier payment to it, and the Market accepts a payment proof only for x402. The money sent first would not count, and an x402 order would charge again. With an active OWS wallet the CLI sends the transfer of such an order right after its one question, so decide before that yes. If it asks for a transaction hash, stop.
-
-Capture `order_id` from output.
+1. Show the user the service, the amount and currency, the notes of the quote and the full `--input`. If a payment is required and the quote has no amount, do not place the order. If the quote or its notes hint at a cost without an amount, say that the price is unknown.
+2. **oneM2M orders act on a real device, for example open a door, although they are free.** Show the device, the operation and the action too. For `execute-action` a missing `action` means `OPEN`.
+3. The user runs the command in their own terminal: the order is created before the CLI asks its one question, and after that question it pays. Stop if it asks for a transaction hash.
+4. Ask for the `order_id` and read the result with `peaqos scale order status <order-id> --json` (for oneM2M add `--pairing-token-file`). If anything failed or stopped, do the same. Never place the order again and never pay again.
 
 **Step 4: Confirm or dispute**
 
@@ -571,7 +545,7 @@ Capture `order_id` from output.
 - Happy with the result? → confirm delivery (a dispute is no longer possible afterwards) with `peaqos scale order received <order-id> --pairing-token-file ./pairing.token`
 - Problem with the result? → raise a dispute with `peaqos scale order dispute <order-id> --reason "<reason>" --pairing-token-file ./pairing.token`
 
-Print a summary from the real output. `confirmed` with `release_pending` means the payment is not released yet; never write "released" unless the output says so.
+Print a summary from `peaqos scale order status <order-id> --json`. `confirmed` with `release_pending` means the payment is not released yet; never write "released" unless the output says so.
 ```
 Order <status>
   Order ID:    <id>
@@ -664,7 +638,9 @@ peaqos stream publish \
 
 For a testnet user keep Stream local: no `--s3` and no `stream distribute`, which only delivers to S3. AWS charges real money for storage and requests, also for a testnet machine. Use S3 only if the user still asks for it after you said that.
 
-For a mainnet seller who wants the ciphertext hosted, offer S3 upload (`--s3 s3://bucket/prefix/`). Say that AWS bills it, name the bucket and ask before you run it: needs `pip install "peaq-os-cli[s3]"` and S3 credentials in env. On success, point out the `manifest.json` path on stdout.
+For a mainnet seller who wants the ciphertext hosted, offer S3 upload (`--s3 s3://bucket/prefix/`). AWS bills it. It needs `pip install "peaq-os-cli[s3]"` and S3 credentials in env. On success, point out the `manifest.json` path on stdout.
+
+Use a new, empty output folder for every `publish`, `grant` and `consume`: files with the same name are replaced.
 
 → Offer T2 (manual grant) or, on mainnet, T3 (automatic distribute) as the next step.
 
@@ -686,8 +662,7 @@ Exit 2 with a key-commitment mismatch means the **wrong owner key**: the single 
 
 ### T3: Distribute (seller, automatic)
 
-This uploads to S3, which AWS charges for. For a testnet user use T2 instead, unless they still ask for S3 after you said that. Show the order ID, the confirmation URL and the bucket and ask before you run it: it then gives access without another question.
-
+This uploads to S3, which AWS charges for. For a testnet user use T2 instead, unless they still ask for S3 after you said that.
 Waits for payment confirmation, then grants + delivers to S3 automatically and prints a pre-signed download URL. Collect: chunk dir, owner private key file, the payment-confirmation URL (must return JSON with `status` (`confirmed`), the matching `order_id`, a non-empty `tx_hash`, `buyer_id` and `buyer_public_key_hex`), the order ID, and the S3 target.
 
 ```
@@ -700,18 +675,18 @@ peaqos stream distribute \
 Notes to surface:
 - `--delivery` supports **only `s3`** today; the SDK's machine-to-machine P2P delivery channel has no CLI flag.
 - The command blocks, polling every 30s for up to 1h by default (`--poll-interval` / `--timeout`).
-- Only point `--confirmation-url` at an HTTPS endpoint the seller or their platform controls: its response decides **who gets access**. Cross-check the reported `buyer_id` against the buyer the seller expects before treating the delivery as done.
+- Only point `--confirmation-url` at an HTTPS endpoint the seller or their platform controls: its response decides **who gets access**, at once. If that endpoint does not check the buyer and the payment itself, use T2.
 - ⚠️ The printed pre-signed URL delivers only the **first buyer-access file** (with `--max-file-size` splits, the rest sit alongside it in the bucket): buyers cannot feed it to `consume --download-url` directly. To hand a buyer a one-URL package, host a self-contained bundle (envelopes + `.bin` + access files, via `manifest.json` or ZIP).
 
 ---
 
 ### T4: Pay (buyer)
 
-**This spends real money.** For a testnet user, say so and stop: do not run `stream pay`, with any chain or RPC. It pays on the chain and `--rpc-url` given on the command line, and `peaqos whoami` does not protect these payments.
+**This spends real money.** For a testnet user, say so and stop: do not run `stream pay`, with any chain or RPC. `peaqos whoami` does not protect these payments.
 
 Transfer tokens to the seller and (optionally) submit proof in one run. Collect: seller address, amount, chain (`peaq` / `base` / `solana`), order ID; optionally the proof `--confirmation-url`, `--token-address` (omit for native token), and `--rpc-url` (**required** for base and solana). Solana also needs `pip install 'peaq-os-cli[solana,ows]'` and signs with the active OWS wallet's Solana account: `PEAQOS_OWS_WALLET` (plus `OWS_PASSPHRASE` non-interactively) is required; a raw key or `--private-key-file` is accepted for the client but cannot supply the Solana signature, so without the wallet the command exits 1.
 
-⚠️ **Before running the command, echo the seller address, chain, token, and amount back to the user and get an explicit yes.** `stream pay` sends immediately with **no confirmation prompt of its own**, and on-chain transfers are irreversible. Omitting `--token-address` sends the chain's **native** token: confirm that is what the user intends.
+⚠️ **Before running the command, show the paying and the seller address, chain, token, and amount and get an explicit yes.** On peaq it pays through `PEAQOS_RPC_URL`; on Base and Solana make sure that `--rpc-url` is an endpoint of that chain. `stream pay` sends immediately with **no confirmation prompt of its own**, and on-chain transfers are irreversible. Omitting `--token-address` sends the chain's **native** token: confirm that is what the user intends.
 
 ```
 peaqos stream pay \
@@ -719,9 +694,9 @@ peaqos stream pay \
   [--token-address <token>] [--rpc-url <url>] [--confirmation-url <url>]
 ```
 
-**An error is not proof that nothing was paid.** If the connection drops, the command can report a failed transfer without a hash although the money left. Before any retry, check the paying wallet on the chain's explorer. If a transfer is there, use its hash with `payproof`. If you cannot tell, do not pay again.
+**An error is not proof that nothing was paid.** After any error, check the paying wallet on the chain's explorer. If a transfer is there, use its hash with `payproof`. If none is there, it can still arrive: do not pay again until it is certain that the first transfer can no longer go through.
 
-The tx hash prints before the proof step: if proof submission fails, do **not** pay again; resubmit with `peaqos stream payproof --tx-hash <hash> --order-id <id> --confirmation-url <url> --chain <chain> --payer-address <buyer> --payee-address <seller> --amount <amt>` and repeat the `--token-address` (and `--token`) of the transfer; omitting it declares a native-token payment.
+`submitted` means sent, not confirmed. The proof counts only when the output says `accepted`, also on exit `0`. If proof submission fails or is rejected, do **not** pay again; resubmit with `peaqos stream payproof --tx-hash <hash> --order-id <id> --confirmation-url <url> --chain <chain> --payer-address <buyer> --payee-address <seller> --amount <amt>` and repeat the `--token-address` (and `--token`) of the transfer; omitting it declares a native-token payment.
 
 ---
 
@@ -750,11 +725,11 @@ For a non-technical operator, frame it first:
 1. Requires CLI 0.1.5 or newer with the extras: `pip install -U 'peaq-os-cli[solana,ows]'`. If this machine was started on an older release, do not upgrade first: ask how far it got, keep its directory and `peaqos.log`, finish or cancel it with that version, and if that is not possible have the user post the `machine_id` in the [peaq Discord](https://discord.gg/UKTFkPWsyH) before running anything.
 2. Configure one directory per machine as in `GUIDE.md#solana`: `peaqos init --network mainnet --deployment-id peaq-mainnet` with the user's own peaq RPC endpoint and a Solana mainnet RPC.
 3. Create two OWS wallets with `peaqos wallet create`: the operator (signs `[1/7]` on peaq only) and the owner (signs every Solana write, pays the bond and SOL). Fund the owner with at least 0.015 SOL per machine and the bond in the pay-in token plus the preview's cushion; fund the operator with about 0.05 PEAQ. The owner needs the SOL before the first preview, or it is refused with `INSUFFICIENT_SOL`. Getting PEAQ or USDC onto Solana is outside the CLI. Each unlock prompts for that wallet's passphrase in the terminal, never in chat; if your shell cannot answer prompts, hand the user the exact command to run, or the user exports `OWS_PASSPHRASE` in their own environment.
-4. Collect the permanent identity (machine type and credential subject), base58 owner and manufacturer, tier (`basic` unless the user asks for `entry` or `pro`), pay-in token (`PEAQ` or `USDC`), DID contents and the two native ceilings. Write `did.json` using `GUIDE.md#solana` and build its `ARGS` array. Omit `--evm-operator`. Never pass `--for`, `--machine-key`, `--payment`, `--max-net-peaq-amount` or `--max-usdt-amount` (`OPTION_NOT_FOR_CHAIN`).
+4. Collect the permanent identity (machine type and credential subject), base58 owner and manufacturer, tier (`basic` unless the user asks for `entry` or `pro`), pay-in token (`PEAQ` or `USDC`), DID contents and the two native ceilings. Write `did.json` using `GUIDE.md#solana` and build its `ARGS` array. Omit `--evm-operator`. Never pass `--for`, `--machine-key`, `--payment`, `--max-net-peaq-amount` or `--max-usdt-amount`: they are refused here.
 5. Run the preview, which signs nothing: `peaqos activate "${ARGS[@]}" --operator-wallet <operator> --dry-run` (reads the wallet's public address, no unlock; without it an unregistered owner wallet cannot be quoted). Show the user the bond, the suggested `--max-in` against the owner's balance, the rents and the seven stages, then add `--max-in` from the `Run it with --max-in N` line.
 6. Paying run, with consent: ask "This escrows <max-in> <token>, settles the bond at step 4 (which cannot be cancelled afterwards) and spends about <rents from the preview> SOL in rent and fees. Run it?" Only on a clear yes run `peaqos activate "${ARGS[@]}" --operator-wallet <operator> --owner-wallet <owner> --wait-minutes 60 --yes`. `--yes` accepts every stage's terms, so if the user wants to decide at settlement, run stage by stage (`GUIDE.md#solana`) and ask again before `--phase finalise`. Add no link fee cap unless the preview names a LayerZero route.
 7. Done means exit `0` and `next_step.phase` equal to `complete` (`link seq N applied`). Exit `0` on a single stage is not completion.
-8. Stopped run (`PENDING` naming `operator_binding`, `credit`, `bond` or `link_application`, Ctrl-C, timeout, lost connection): earlier stages may already have escrowed or settled, so read `phases[]` and the references before telling the user what was spent. Then rerun the exact same command in the same directory; it resumes from `peaqos.log` and pays no confirmed step twice. Before `[4/7]` the user may end an open request with `--phase cancel_request` (owner wallet, separate yes); the escrow and rents come back. If `--yes` stops with `SETTLEMENT_TERMS_CHANGED`, nothing was signed in that step: show the new terms and ask again. Never delete the journal, change the inputs, upgrade mid-onboarding or send a replacement transaction. Map error codes with `knowledge/troubleshooting.md`.
+8. Stopped run (`PENDING` naming `operator_binding`, `credit`, `bond` or `link_application`, Ctrl-C, timeout, lost connection): earlier stages may already have escrowed or settled, so read `phases[]` and the references before telling the user what was spent. Then run the printed `resume_command` in the same directory. It has no `--yes`, resumes from `peaqos.log`, pays no confirmed step twice and asks before the next paying step. After a refund or a cancelled request it escrows again: that is a new payment. Before `[4/7]` the user may end an open request with `--phase cancel_request` (owner wallet, separate yes); the escrow and rents come back. If `--yes` stops with `SETTLEMENT_TERMS_CHANGED`, nothing was signed in that step: show the new terms and ask again. Never delete the journal, change the inputs, upgrade mid-onboarding or send a replacement transaction. Map error codes with `knowledge/troubleshooting.md`.
 9. Show what ran with `peaqos machine history <decimal-id> --chain solana` (no journal or wallet; run it where `.env` holds the chain configuration; every transaction on both chains with totals per payer). Current state: `peaqos machine status <decimal-id> --json --chain solana`; `present` alone does not prove the link is complete. Later management is Phase 8.
 
 ---
@@ -866,6 +841,6 @@ Each stage rebuilds the earlier ones from the same files, so a later stage can b
 - `GUIDE.md`: full operator manual with all CLI examples
 - `knowledge/decision-tree.md`: questionnaire, matrix, tie-breakers
 - `knowledge/concepts.md`: peaqID, MCR, trust levels, bond, DID services
-- `knowledge/cli-reference.md`: every command, flag, env var, exit code
+- `knowledge/cli-reference.md`: commands, flags, settings, exit codes; `--help` has the complete option list
 - `knowledge/troubleshooting.md`: symptom → cause → fix
 - `examples/.env.example`: annotated env template for both networks
