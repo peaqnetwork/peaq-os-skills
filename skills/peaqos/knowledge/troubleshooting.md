@@ -1,13 +1,14 @@
 # Troubleshooting
 
-Symptom → cause → fix. Organized by phase.
-When diagnosing, check exit code first: 1=input, 2=network/chain, 3=config.
+Symptom → cause → fix, by phase. For CLI 0.1.5 or newer. An older CLI reads other settings and lacks commands: check `peaqos --version` first and run `pip install -U peaq-os-cli`, but not while a Solana onboarding or a transaction is still open.
+
+Exit codes: 1 = input, 2 = network, chain or API, 3 = configuration.
 
 ---
 
 ## Phase: Init / Config (exit 3)
 
-**Symptom:** `Error: Missing env var PEAQOS_PRIVATE_KEY` (or any required var)
+**Symptom:** `Missing required env var: PEAQOS_PRIVATE_KEY` (or any required var)
 **Cause:** `.env` not found, not in working directory, or variable missing from it.
 **Fix:** Run `peaqos init` to regenerate `.env`, or `export PEAQOS_PRIVATE_KEY=0x...` in shell.
 
@@ -28,9 +29,9 @@ Generate fresh: `peaqos init` → choose "generate".
 **Cause:** `PEAQOS_RPC_URL` points at a mainnet endpoint; `PEAQOS_NETWORK` is only a label, the chain ID comes from the RPC.
 **Fix:** Run `unset PEAQOS_DEPLOYMENT_ID PEAQOS_NETWORK PEAQOS_RPC_URL`, because exported values win over the file. Set the agung RPC and `PEAQOS_DEPLOYMENT_ID=agung-dev` in `.env` (or rerun `peaqos init --network testnet --deployment-id agung-dev`), then `whoami` again.
 
-**Symptom:** `Your peaq_os_sdk does not support OWS wallet commands` or similar (exit 3)
+**Symptom:** `open-wallet-standard is not installed` or similar (exit 3)
 **Cause:** OWS wallet support not installed.
-**Fix:** `pip install "peaq-os-sdk[ows]"` then retry.
+**Fix:** `pip install 'peaq-os-cli[ows]'`, then retry.
 
 **Symptom:** `Wallet '<name>' not found in vault` (exit 3)
 **Cause:** Wallet name doesn't exist in `~/.ows/`, or the wrong vault passphrase was entered.
@@ -44,7 +45,7 @@ Generate fresh: `peaqos init` → choose "generate".
 
 ## Phase: Funding / Balance
 
-**Symptom:** `peaqos activate` reports an insufficient balance
+**Symptom:** `peaqos activate` reports too little PEAQ
 **Cause (testnet):** Wallet not yet funded. Gas station is not available on agung testnet.
 **Fix:** Fund via web faucet: https://docs.peaq.xyz/peaqchain/build/getting-started/get-test-tokens
 Then re-run the preview with `--skip-funding --dry-run`. Activation is not possible on the agung testnet with the current release.
@@ -70,23 +71,28 @@ Read exit status and `error_code` together. Exit 0 is success or preview; 1 is u
 | Code / symptom | Exit | Action |
 |---------------|------|--------|
 | `INVALID_INPUT`, `INVALID_TIER` | 1 | Check canonical decimal IDs, required flags, matching machine key/address and DID schema. EVM tiers are entry/basic/pro. |
-| `CANCELLED_BEFORE_SUBMIT` | 1 | No consent was given. Stop; do not bypass the prompt. |
+| `CANCELLED_BEFORE_SUBMIT` | 1 | Stopped or declined before anything was sent. Ask the user before you go on. |
 | `ORACLE_UNPRICED` | 2 | Contracts are reachable but have no committed PEAQ price. Wait for the oracle; do not invent a bond amount. |
-| `INSUFFICIENT_PEAQ` | 2 | Fund the actual payer for the net bond plus gas. In machine-owned mode this is the machine wallet. |
-| `QUOTE_MOVED` | 2 | Preview again and review the changed quote and accepted payment bounds before authorizing a write. |
+| `INSUFFICIENT_PEAQ` | 2 | Fund the actual payer for the net bond plus gas. In machine-owned mode this is the machine wallet. A `--dry-run` with too little PEAQ still exits 0 and names the shortfall. |
+| `--payment usdt` fails | 2 or 3 | USDT is not configured on peaq mainnet. Pay in PEAQ. |
+| `QUOTE_MOVED` | 2 | Preview again and show the user the changed quote and ask again. |
 | `TX_REVERTED`, `EVENT_MISMATCH`, `ALREADY_ACTIVATED_RACE` | 2 | Inspect receipt and chain state with `machine status`; retain journal evidence before any retry. |
-| `PENDING` | 2 | The transaction may still mine. Rerun the same command in the same directory to reconcile `peaqos.log`, never resubmit or delete the journal. An unreceipted hash blocks resubmission regardless of age. |
+| `PENDING` | 2 | The transaction may still mine. Rerun the same command in the same directory without `--yes` to check it, never resubmit or delete the journal. An unreceipted hash blocks resubmission regardless of age. |
 | `DEPLOYMENT_UNKNOWN` | 3 | Use `agung-dev` or `agung-qa` for testnet, `peaq-mainnet` for mainnet. |
 | `DEPLOYMENT_RETIRED` | 3 | The testnet record was replaced. Use `agung-dev` or `agung-qa`. |
 | `CHAIN_MISMATCH` | 3 | RPC and `PEAQOS_DEPLOYMENT_ID` name different networks. Ask which network the user wants. For testnet set `PEAQOS_DEPLOYMENT_ID=agung-dev`; never switch the RPC to mainnet to clear this error. |
 | `activate` or `subscription renew` reverts on `agung-dev` / `agung-qa` | 2 | Expected, even after a successful preview. Activation is not possible on the agung testnet with the current release. Stop; do not retry and do not move to mainnet. |
 | `ADDRESSES_UNSET` | 3 | The network is supported but required contracts are not deployed there. Use a supported deployment. |
-| `PEER_MISMATCH` on `peaq-mainnet` | 3 | SDK older than 0.7.1 has stale peer addresses. Run `pip install -U peaq-os-sdk`. |
-| `RPC_FAILED` with `MachineSubscription.fullMode() could not be read` (the SDK's own code is `READ_FAILED`) | 2 | SDK 0.7.1 and older read `fullMode()`, which mainnet replaced with `isEconomicAuthority()` on 2026-09-15 (CORE-777). The RPC is fine. Run `pip install -U peaq-os-cli peaq-os-sdk` (CLI 0.0.10 with SDK 0.8.0 reads `isEconomicAuthority()` and never shows this message). |
-| `NOT_ECONOMIC_AUTHORITY` (SDK code; CLI 0.0.9 has no row for it and reports `ACTIVATION_FAILED` at exit 2, CLI 0.0.10 maps it to exit 3 with `PEAQOS_DEPLOYMENT_ID` guidance) | 2 or 3 | The selected deployment's `MachineSubscription` is not the economic authority, so it cannot activate or fund a subscription. For a mainnet user set `PEAQOS_DEPLOYMENT_ID=peaq-mainnet`; for a testnet user stop. Changing the RPC does not help. Replaces `NOT_FULL_MODE`, which no longer occurs. |
-| `TECHNICALLY_PAUSED` | 2 | A protocol technical pause (global or for this machine) blocks activation and renewal; on a Solana onboarding it means the suite's upgrade lock is set, either as a refusal before signing or on a transaction that landed and failed (check `phases[]` and the references before saying nothing was spent); rerun once `--dry-run` shows the lock released. The SDK reads both flags before its first approval; a pause that starts after an approval confirmed (renewal, USDT activation) still ends here, with the approval gas spent and the allowance left in place. Read the reported transactions before saying nothing was spent. Wait for the pause to clear, then preview again. Same code and exit on `activate` and `machine subscription renew`. |
-| `SUBSCRIPTION_NOT_ELIGIBLE` | 1 | Event submission for a Solana-homed machine: the `SubscriptionTerminal` account is absent or not Active/Grace, so the event is refused before any write (CLI 0.0.10, reader `terminal`). Inspect with `peaqos machine status <decimal-id> --json`: an active peaq subscription with an absent terminal is waiting for the node's status commit, wait and retry; an inactive one needs renewal, or an unfinished onboarding resumed (Phase 11). |
-
+| `PEER_MISMATCH` | 3 | The deployment's contracts do not match the record in the SDK. Run `pip install -U peaq-os-cli`, then try again. |
+| `PEER_UNSET` | 3 | The protocol is being upgraded or is set up wrongly. Nothing was submitted. Retry later. |
+| `RPC_RATE_LIMITED` | 2 | The RPC endpoint limits requests. Wait, or use your own endpoint in `PEAQOS_RPC_URL`. |
+| `RPC_FAILED` | 2 | A read failed. If the message says the transaction already mined, do **not** submit again: check `PEAQOS_RPC_URL`, then run `peaqos machine status`. |
+| `APPROVAL_FAILED` | 2 | The token approval before the write failed. Read the reported transactions, then preview again. |
+| `NOT_ECONOMIC_AUTHORITY` | 3 | This deployment cannot activate or fund a subscription. For a mainnet user set `PEAQOS_DEPLOYMENT_ID=peaq-mainnet`; for a testnet user stop. Changing the RPC does not help. |
+| `RENEWAL_TIER_UNSUPPORTED` | 3 | `subscription renew` was called with `--tier`. Leave it out: a renewal keeps the stored tier. |
+| `SAFE_TRANSFER_UNSUPPORTED` | 1 | `machine transfer` was called with `--unsafe` or `--data-hex`. Leave both out. |
+| `MACHINE_ID_MISMATCH` | 1 | `--machine-type` or `--credential-subject-hex` changed between preview and submission. Use the original values. |
+| `TECHNICALLY_PAUSED` | 2 | A protocol technical pause (global or for this machine) blocks activation and renewal; on a Solana onboarding it means the suite's upgrade lock is set, either as a refusal before signing or on a transaction that landed and failed (check `phases[]` and the references before saying nothing was spent); rerun once `--dry-run` shows the lock released. Read the reported transactions before you say that nothing was spent: a renewal can stop here after its approval, with that gas spent. Wait for the pause to clear, then preview again. |
 Machine writes reconcile the recorded action before previewing or submitting. Do not treat uncertain receipts as permission for a replacement. EVM activation is one atomic transaction; confirm it with `peaqos machine status <decimal-id> --json`.
 
 ---
@@ -105,20 +111,20 @@ Machine writes reconcile the recorded action before previewing or submitting. Do
 **Cause:** Timestamp format not recognized.
 **Fix:** Use Unix seconds (digits only) or ISO 8601 with explicit timezone: `2026-04-22T12:00:00Z`.
 
-**Symptom:** Exit 2: `FutureTimestamp` revert
-**Cause:** `--ts` is ahead of the network's block timestamp.
-**Fix:** Use a timestamp at or before now. `date +%s` gives current Unix time.
+**Symptom:** a code from the table
 
-**Symptom:** Event rejected after 2.0 activation.
-**Fix:** Confirm activation with `machine status`, then check the deployment in `peaqos whoami`: events go to that deployment's EventRegistry. The signer must be the machine's owner or operator. Preserve the actual error; do not infer that activation failed.
+| `error_code` | Exit | Action |
+|------|------|--------|
+| `FUTURE_TIMESTAMP` | 1 | `--ts` is later than the chain's block time. Use a time at or before now; check the computer's clock. |
+| `INVALID_CURRENCY_SHAPE` | 1 | Use 3 to 10 uppercase letters or digits. For `activity` leave `--currency` out. |
+| `METADATA_TOO_LARGE` | 1 | At most 4096 bytes on peaq, 256 bytes for a Solana-homed machine. |
+| `SUBSCRIPTION_NOT_ELIGIBLE` | 1 | The subscription is not Active or in Grace. Check `peaqos machine status <decimal-id> --json`. On peaq: offer a renewal, show the maximum price and ask first. For a Solana-homed machine an active peaq subscription may still be on its way to Solana: wait and retry, or resume an unfinished onboarding (Phase 11). |
+| `NOT_OWNER_OR_CONTROLLER` | 2 | The signer must be the machine's owner or DID controller. Select that wallet. |
+| `MACHINE_NOT_FOUND`, `MACHINE_HOMED_ELSEWHERE` | 2 | First check the ID for a typing error. Then check the deployment in `peaqos whoami`. A Solana-homed machine also needs `PEAQOS_SVM_RPC_URL`. |
+| `ADDRESSES_UNSET` | 3 | The selected deployment has no event contract. Check `PEAQOS_DEPLOYMENT_ID`. |
+| `PENDING`, or an unresolved attempt | 2 or 1 | Solana-homed machine: the event may still land. Do not send it again. Run `peaqos qualify event --resume <submission-id>` in the same directory until it says `confirmed` or `expired_unlanded`. |
 
-**Symptom:** Exit 1: rate limit reached for machine (`RateLimitExceeded` in an SDK integration)
-**Cause:** The SDK's local operational limits (`rate_limit_max_events` / `rate_limit_window_seconds` on the client config) are set; they are 0 (off) by default and the CLI does not set them, so this comes from a custom SDK configuration, not from the chain.
-**Fix:** Wait for the window or raise the limit in that configuration.
-
-**Symptom:** Exit 1: event value exceeds configured cap (`ValueCapExceeded` in an SDK integration)
-**Cause:** The SDK's local `max_value_per_tx` limit is set in that integration's client config; it is 0 (off) by default and the CLI does not set it. It is not an on-chain cap.
-**Fix:** Check the value is in ISO 4217 subunits (`1000` = $10.00) and raise or remove the local limit in the SDK configuration.
+A failed event does not mean that the activation failed.
 
 ---
 
@@ -126,12 +132,11 @@ Machine writes reconcile the recorded action before previewing or submitting. Do
 
 | Symptom | Exit | Action |
 |---------|------|--------|
-| Machine DID rejected | 1 | Use `did:peaq:<decimal machine id>`. `show operator machines` always takes an address DID. |
+| Machine DID rejected | 1 | Use `did:peaq:<decimal machine id>`. `show operator machines` takes `did:peaq:0x<address>`. |
 | `CONFIG_ERROR` on `agung-dev` or `agung-qa` | 3 | Agung has no paired MCR, so `qualify mcr`, `show` and `monetize status` cannot run there and no config change fixes it; do not switch a testnet user to mainnet for it. Use `machine status <decimal-id> --json` for chain state; MCR reads run on `peaq-mainnet`. |
 | `SERVICE_UNAVAILABLE` | 2 | MCR or its operator index is unavailable or syncing. Retry later. `show machine` also reads MCR; use `machine status <decimal-id> --json` for independent chain state. |
 | Machine not found | 2 | Confirm ID and deployment, then inspect chain state. An indexer delay is possible but is not proof of a successful activation. |
-| Score is 0 or Provisioned | 0 | Inspect submitted event receipts and allow indexing time. Do not promise a score change or exact indexing delay. |
-| Rounded ID from `show machine --json` | 0 | CLI 0.0.9 serializes this field as a number. Read `did` or use a big-integer-aware parser. `machine status --json` uses decimal strings. |
+| Score is 0 or Provisioned | 0 | Normal for a new machine: a rating needs enough events over a sustained time. With `rating_unavailable` in the output the service could not rate the machine; report that reason. Do not promise a score or an exact delay. |
 
 `FX Degraded: yes` means the rating used degraded FX data. It is not a transaction failure.
 
@@ -139,22 +144,25 @@ Machine writes reconcile the recorded action before previewing or submitting. Do
 
 ## Phase: Solana onboarding
 
-A refusal before signing says so (`Nothing was signed`). For anything that stopped mid-run, the first move is the same: rerun the exact command in the same directory, with the same inputs and `peaqos.log`. It resumes and never resends a recorded transaction.
+A refusal before signing says so (`Nothing was signed`). For anything that stopped mid-run, the first move is the same: run the printed `resume_command` in the same directory, with the same inputs and `peaqos.log`. It has no `--yes`, pays no confirmed step twice and asks before the next step that pays. "Rerun" below means this.
 
 | Observation | Action |
 |-------------|--------|
-| `activate --help` lacks `--max-in` | CLI older than 0.0.15, which implements the removed reservation flow. Stop this path; tell the user to run `pip install -U 'peaq-os-cli[solana,ows]'`. |
-| `OPTION_NOT_FOR_CHAIN` (exit 1) | An option of the removed reservation flow (`--payment`, `--max-net-peaq-amount`, `--max-usdt-amount`). Use the replacement the message names: `--pay-in`, `--max-in`. |
-| `PENDING` (exit 2) naming `operator_binding`, `credit`, `bond` or `link_application` | The wait budget ran out. The wait sends nothing, but earlier stages of the same run may have escrowed or settled the bond: read `phases[]` before reporting spending. Rerun; it keeps waiting. Measured waits are minutes (credit up to about 2, bond up to about 5, link delivery up to about 4). Nothing moving after 30 minutes: the node may be down, post the `machine_id` in the [peaq Discord](https://discord.gg/UKTFkPWsyH). |
+| `SETTLEMENT_TERMS_CHANGED` (exit 1) | The bond or the terms changed after they were accepted. Nothing was signed in that step. Show the user the new terms, ask again, then rerun. |
+| `SETTLEMENT_UNAVAILABLE` (exit 2) | The chosen pay-in token has no route right now, for example USDT. Use `PEAQ` or `USDC`. An open request keeps its token: cancel it first. |
+| `REQUEST_CLOSED` (exit 2) | The request this stage needs is already closed. Rerun without `--phase`. |
+| `REQUEST_NOT_CANCELLABLE` (exit 2) | The request is already settled and can no longer be cancelled. Rerun without `--phase` and wait for the bond, or for the refund in PEAQ if peaq refuses it. |
+| `OPTION_NOT_FOR_CHAIN` (exit 1) | The option does not exist for Solana. Use the one the message names, such as `--pay-in` or `--max-in`. |
+| `PENDING` (exit 2) naming `operator_binding`, `credit`, `bond` or `link_application` | The wait budget ran out. The wait sends nothing, but earlier stages of the same run may have escrowed or settled the bond: read `phases[]` before reporting spending. Rerun; it keeps waiting. Measured waits are minutes (credit up to about 2, bond up to about 5, link up to about 4). Nothing moving after 30 minutes: the node may be down, post the `machine_id` in the [peaq Discord](https://discord.gg/UKTFkPWsyH). |
 | `PENDING` right after a send, or a write unconfirmed for minutes | The receipt is not visible yet, or the write was dropped (most likely at priority price `0`). Rerun once; it reconciles the journaled signature and never resends. |
 | `CANCELLED` (exit 1) | Ctrl-C with no transaction outcome outstanding. Ctrl-C after a journaled write ends `PENDING` (exit 2) instead. Rerun to continue either way. |
-| `REQUEST_EXPIRED` (exit 2) | The node did not commit the credit within the request's window. Nothing was settled. Run the cancel command the message prints (`--phase cancel_request`, owner wallet, with the user's yes) to reclaim the escrow, then rerun: it opens a new request. |
-| `COMMIT_EXPIRED` (exit 2) | The commit expired before settlement. Nothing was settled. Cancel, then rerun. |
-| `ACTIVATION_REFUNDED` (exit 2) | peaq refused the bond after settlement; the Trust Validator returned it in PEAQ to the owner's PEAQ token account (reason and amount in the message). Rerun: it opens a new request. |
-| `ESCROW_BELOW_BOND` (exit 1) | `--max-in` is below the bond on PEAQ. Take the preview's suggested `--max-in`. |
+| `REQUEST_EXPIRED` (exit 2) | The node did not commit the credit within the request's window. Nothing was settled. The node cancels an expired request itself once it is back. Otherwise run the cancel command the message prints (`--phase cancel_request`, owner wallet, with the user's yes) to reclaim the escrow. A rerun opens a new request and escrows again: preview, show the amounts and ask first. |
+| `COMMIT_EXPIRED` (exit 2) | The commit expired before settlement. Nothing was settled. Cancel with the user's yes. A rerun opens a new request and escrows again: preview, show the amounts and ask first. |
+| `ACTIVATION_REFUNDED` (exit 2) | peaq refused the bond after settlement; the Trust Validator returned it in PEAQ to the owner's PEAQ token account (reason and amount in the message). A rerun opens a new request and escrows again: preview, show the amounts and ask first. |
+| `ESCROW_BELOW_BOND` (exit 1) | `--max-in` is below the bond on PEAQ. Show the user the preview's suggested `--max-in` and ask before you use it. |
 | `INSUFFICIENT_BALANCE` (exit 2) | The owner's pay-in token account holds less than `--max-in`, or does not exist. Fund it on Solana. |
-| `INSUFFICIENT_SOL` (exit 2) | The owner cannot pay the write's rent and fee and keep its 650,240-lamport rent-exempt minimum. Fund the owner in SOL. |
-| `FEE_LIMIT_EXCEEDED` (exit 2) | A quoted fee is above its ceiling. Network fee: lower `--compute-unit-price-micro-lamports`. LayerZero fee (LayerZero route only): raise `--max-link-push-fee-lamports`. |
+| `INSUFFICIENT_SOL` (exit 2) | The owner cannot pay the write's rent and fee and keep its 650,240-lamport rent-exempt minimum. Send SOL to the owner wallet. The first `--dry-run` needs it too. |
+| `FEE_LIMIT_EXCEEDED` (exit 2) | A quoted fee is above its ceiling. Network fee: lower `--compute-unit-price-micro-lamports`. LayerZero fee (LayerZero route only): show the user the quoted fee and ask before you raise `--max-link-push-fee-lamports`. |
 | `RENT_LIMIT_EXCEEDED` (exit 2) | A write's rent is above `--max-native-rent-lamports`. That ceiling is a fingerprinted input, so changing it mid-onboarding describes a different onboarding; set it before the first request (the guide's 6,000,000 covered the proven runs). |
 | `FINALISE_TABLE_MISSING`, `FINALISE_TABLE_STALE` (exit 3) | USDC only: no usable lookup table for the swap. Before a request opens, pay in PEAQ. An open USDC request keeps its rail whatever `--pay-in` says: wait for the table, or cancel it (`--phase cancel_request`, owner wallet, the user's yes), then preview again with `--pay-in PEAQ` for a new `--max-in`. |
 | `TECHNICALLY_PAUSED` (exit 2) | The suite is mid-upgrade. Either refused before signing or a landed, failed transaction: check `phases[]`. Rerun once the preview shows `upgrade lock released`. |
@@ -166,6 +174,7 @@ A refusal before signing says so (`Nothing was signed`). For anything that stopp
 | `ADDRESSES_UNSET` with `sdk_code` `DEPLOYMENT_UNAVAILABLE` (exit 3) | The installed SDK's deployment record does not match the deployed programs. Upgrade with `pip install -U 'peaq-os-cli[solana,ows]'`; keep `PEAQOS_DEPLOYMENT_ID=peaq-mainnet` (the generic message suggests unsetting it, which does not apply to Solana). |
 | Changed input, signer or account conflict | Restore the original argument set and DID document. Never bypass conflicts by erasing the journal. |
 | `machine history` names an unread source (exit 2) | The rows shown are exact; a read timed out. Rerun it. |
+| `MACHINE_NOT_ONBOARDED`, `EVM_OPERATOR_UNSET` (exit 2) | The link needs a minted machine with a peaq operator. Finish the native onboarding; `peaqos machine set-evm-operator` sets a missing operator. |
 | `MACHINE_HOMED_ELSEWHERE` | For a supported Solana home, configure both SVM settings for the ID-only status fallback. During a Verify read, configure nothing: treat the machine as Solana-homed per Phase 12. |
 | Status says observed/present | `machine status <id> --json` is a wallet-free, journal-free current observation. Inspect `native_current_state`, or the `link` block with `--chain solana`; `present` alone does not prove the link is complete. |
 
@@ -177,14 +186,10 @@ Exit codes: `1` input or consent, `2` chain, read or transaction failure (and `P
 
 Verify is experimental. Read the exact message and exit code; the CLI prints fixed messages and never the API's own text.
 
-**Symptom:** `peaqos verify --help` fails / `No such command 'verify'`
-**Cause:** The installed CLI has no Verify commands.
-**Fix:** Verify needs peaq-os-cli 0.0.14 or newer. Offer `pip install -U 'peaq-os-cli>=0.0.14'` and run it only after the user agrees, then check `peaqos verify --help` again. If it still fails, stop: the installed CLI still has no Verify commands. Do not install from a source branch or a test index.
-
 | Message | Exit | Action |
 |---------|------|--------|
 | `Set PEAQOS_VERIFY_API_URL to a valid HTTPS origin.` | 3 | Set `PEAQOS_VERIFY_API_URL=https://mcr.peaq.xyz` in `.env` or the shell, or pass `--verify-api-url https://mcr.peaq.xyz` before the command name. An empty `--verify-api-url` wins over the variable and fails the same way. `http://` is rejected. |
-| `Install a peaq-os-sdk package with public Verify read support.` | 3 | The SDK under the CLI lacks `peaq_os_sdk.verify`. After the user agrees, run `pip install -U 'peaq-os-cli>=0.0.14'` to install the compatible SDK dependency, then check `peaqos verify --help` again. |
+| `Install a peaq-os-sdk package with public Verify read support.` | 3 | The SDK under the CLI is too old. After the user agrees, run `pip install -U peaq-os-cli`. |
 | `MACHINE_ID must be a canonical decimal integer in 1..2^256-1 (no leading zeros).` | 1 | Pass the decimal machine ID, not a DID, address, hex or zero-padded value. |
 | `Machine not found in the Verify service.` | 2 | API `404 MACHINE_NOT_FOUND`. It only means the Verify service has no machine with that ID and never means `unverified`. Ask the user to check the ID first. This release covers peaq mainnet Verify only: for an agung testnet machine this answer is expected, not a wrong ID. If the ID is right and the machine is not on agung, check it with `peaqos machine status <decimal-id> --json`. |
 | `Verify state is temporarily unavailable; retry later.` | 2 | API `503 VERIFY_READ_UNAVAILABLE` or `INTERNAL_ERROR`. For a Solana-homed machine this is permanent on mainnet: Verify reads are EVM-only, do not retry. Count a machine as Solana-homed when `machine status --json` fails with `error_code` `MACHINE_HOMED_ELSEWHERE` and a message naming solana (the normal result with a peaq-only configuration, exit 2), when `native_current_state.status` is `present`, or when the user confirms it; `status: "observed"` alone does not prove it. If `machine status` cannot run, ask the user for the home chain. For a peaq-homed machine it can be transient; the CLI does not retry, so run the command once more after a short pause. |
@@ -192,6 +197,8 @@ Verify is experimental. Read the exact message and exit code; the CLI prints fix
 | `Verify status could not be read.` | 2 | Any other API error, for example `VERIFY_ROUTE_NOT_FOUND` when the origin has no Verify route. Check the origin is `https://mcr.peaq.xyz`. |
 | `Verify API returned an invalid response; do not treat it as verification state.` | 2 | The response failed the SDK's checks. Report nothing about the machine's state from it. |
 | `Verify status request timed out; retry later.` / `Verify API could not be reached; check your connection and retry.` | 2 | Network problem; check connectivity and the origin. |
+
+**Status `lapsed` (chip only).** The chip record exists, but the registry cannot confirm that the machine is homed on peaq, not relocating, and in an Active or Grace subscription. Check `peaqos machine status`. If the subscription ended, offer a renewal, show the maximum price and ask first. It reads `verified` again once this is confirmed. A chip record without a stored machine ID needs a new attestation.
 
 **Chip preflight (`peaqos verify chip`).** Rejections exit 1 and read `Chip <stage> failed because <reason>.`:
 
@@ -224,44 +231,26 @@ source .peaqos-env/bin/activate   # if using venv
 pip install peaq-os-cli           # if not installed
 ```
 
-**Symptom:** `pip install peaq-os-cli` fails with `metadata-generation-failed`, mentioning `pycairo`, `meson.build`, `Dependency lookup for cairo`, or `pkg-config` not found
-**Cause:** You're installing an older version (≤ 0.0.3) which pulled in `svglib` → `pycairo`. The Cairo dependency was removed in 0.0.4.
-**Fix:** Upgrade to the current release:
-```bash
-pip install --upgrade peaq-os-cli
-```
-If you must use ≤ 0.0.3 for some reason, install Cairo + pkg-config first: `brew install cairo pkg-config` on macOS, `sudo apt-get install -y libcairo2-dev pkg-config` on Ubuntu/Debian.
-
 **Symptom:** Activation was interrupted after submission.
-**Fix:** Preserve `peaqos.log` and rerun the exact original command to reconcile the recorded transaction. Never submit a replacement because the receipt is uncertain.
+**Fix:** Preserve `peaqos.log` and rerun the original command without `--yes` to check the recorded transaction. Never submit a replacement because the receipt is uncertain.
 
 ---
 
-## Phase: Scale / Machine Market (exit 3)
+## Phase: Scale / Machine Market
 
-**Symptom:** Exit 3: `PEAQOS_ORCHESTRATION_URL is not configured`
-**Cause:** `PEAQOS_ORCHESTRATION_URL` env var is missing from `.env` or shell.
-**Fix:** Add `PEAQOS_ORCHESTRATION_URL=<url>` to your `.env` file. The URL is provided by your platform admin or the peaqOS team.
+Scale is paused: Machine Markets is not open to new partners yet.
 
-**Symptom:** `AUTH_REQUIRED` error on any Scale command
-**Cause:** The Market deployment you are connecting to requires a platform API key, but `PEAQOS_ORCH_API_KEY` is not set.
-**Fix:** Add `PEAQOS_ORCH_API_KEY=<key>` to your `.env` file. Obtain the key from your platform admin or the peaqOS team. Note: many deployments do not require this key: only set it if you see this error.
-
----
-
-## Phase: Scale: Machine Onboard (exit 1 or 2)
-
-**Symptom:** Exit 1: `Signer <address> is not a DID controller for this identity`
-**Cause:** The key used to sign the identity challenge does not match any controller address registered for the DID.
-**Fix:** Use `--identity-key-file` with the correct DID controller key, not a machine key or a different operator key. Verify the DID's controller addresses with `peaqos show machine <did>`.
-
-**Symptom:** Exit 1: `--identity-signature-file is no longer supported`
-**Cause:** Every run gets a fresh challenge, so a signature made before it cannot match.
-**Fix:** Use `--identity-key-file` or an active OWS wallet, or paste the signature at the prompt.
-
-**Symptom:** Exit 2: `MACHINE_IDENTITY_EXISTS`
-**Cause:** The machine has already been registered in the Market.
-**Fix:** Run `peaqos scale machine status <machine-id>` to check the existing registration. If status is `draft`, update rather than re-onboard.
+| Code / message | Exit | Action |
+|------|------|--------|
+| `Missing required env var: PEAQOS_ORCHESTRATION_URL` | 3 | Add `PEAQOS_ORCHESTRATION_URL=https://orchestration.peaq.xyz` to `.env`. |
+| `AUTH_REQUIRED` | 2 | The Market wants a platform API key: set `PEAQOS_ORCH_API_KEY`. The peaq team issues it. Set it only when you see this code. |
+| `MACHINE_NOT_ACTIVATED` | 2 | The Market accepts only active, bonded machines homed on peaq or Solana. Check `peaqos machine status`. |
+| `PEAQOS_IDENTITY_UNAVAILABLE` | 2 | The Market could not verify the peaqOS identity. Check that the machine is activated and the ID is right, then retry. |
+| `Signer <address> is not a DID controller for this identity` | 1 | Sign with the DID controller key (`--identity-key-file` or the OWS wallet), not with the machine key. |
+| `--identity-signature-file is no longer supported` | 1 | Every run gets a new challenge. Use `--identity-key-file`, an OWS wallet, or paste the signature at the prompt. |
+| `MACHINE_IDENTITY_EXISTS` | 2 | This identity is already registered to a Market machine. Look for it with `peaqos scale machine list` and use that one. |
+| `MACHINE_IDENTITY_PROOF_INVALID`, `PROOF_SIGNATURE_INVALID`, `PROOF_SIGNER_MISMATCH`, `PROOF_METHOD_MISMATCH` | 2 | The signature does not fit the challenge. Sign the exact message shown, with the right key and type: EIP-191 for an EVM address, base58 Ed25519 for a Solana key. On `agent refresh` pass the same `--agent-did` as in the pairing. |
+| `PROOF_EXPIRED` | 2 | The challenge expired. Run the command again. |
 
 ---
 
@@ -271,16 +260,13 @@ If you must use ≤ 0.0.3 for some reason, install Cairo + pkg-config first: `br
 **Cause:** Every run gets a fresh challenge, so the agent must sign during the run.
 **Fix:** Pass `--agent-key-file` or `--agent-wallet`, or drop `--json` and paste the signature at the prompt.
 
-**Symptom:** Exit 2: the pairing proof is rejected (for `scale machine onboard` the code is `MACHINE_IDENTITY_PROOF_INVALID`)
-**Cause:** The signature does not match the challenge message, or has the wrong type: EIP-191 for an EVM key, base58 Ed25519 for a Solana key.
-**Fix:** Ensure the agent signed the exact challenge message string (including whitespace). The message is displayed during the pairing flow: relay it to the agent exactly as shown.
-
 **Symptom:** Pairing token lost / not saved
 **Cause:** The token was displayed once and the window was closed or cleared.
 **Fix:** The token cannot be recovered. Get a new one for the same pairing, with the pairing ID from the `agent pair` output:
 ```bash
 peaqos scale agent refresh <pairing-id> --machine-id <id> --agent-address <address> --agent-provider <provider> --agent-role <role>
 ```
+Add `--agent-did <did>` if the pairing was made with one.
 
 ---
 
@@ -290,22 +276,14 @@ peaqos scale agent refresh <pairing-id> --machine-id <id> --agent-address <addre
 **Cause:** `--provider-credentials` path does not exist or is not readable.
 **Fix:** Check the file path. Credentials file must be a valid JSON object.
 
-**Symptom:** Exit 2: `AGENT_AUTH_INVALID` / `pairing token invalid` (`AUTH_REQUIRED` means the platform API key is missing, not the pairing token)
-**Cause:** The pairing token in `--pairing-token-file` is expired, revoked, or for a different machine.
+**Symptom:** Exit 2: `AGENT_AUTH_EXPIRED` or `AGENT_AUTH_INVALID` (`AUTH_REQUIRED` means the platform API key is missing, not the pairing token)
+**Cause:** The pairing token in `--pairing-token-file` is expired (one hour by default), revoked, or for a different machine.
 **Fix:** Verify the token file contains the correct token for this machine. If expired, get a new token for the same pairing:
 ```bash
 peaqos scale agent refresh <pairing-id> --machine-id <id> --agent-address <address> --agent-provider <provider> --agent-role <role>
 ```
+Add `--agent-did <did>` if the pairing was made with one.
 If the pairing was revoked, create a new one with `peaqos scale agent pair`.
-
-**Symptom:** `peaqos scale` returns `Error: No such command 'scale'` or similar
-**Cause:** The installed `peaq-os-cli` predates the Scale command group.
-**Fix:** Upgrade the CLI:
-```bash
-pip install --upgrade peaq-os-cli
-peaqos scale --help   # confirm the group is registered
-```
-If you installed from source, pull the latest and reinstall with `pip install -e .` from the CLI repo root.
 
 **Symptom:** No quotes returned despite valid search
 **Cause:** No providers match the service type, capabilities, or budget.
@@ -317,29 +295,37 @@ If you installed from source, pull the latest and reinstall with `pip install -e
 
 **Symptom:** Exit 2: `QUOTE_EXPIRED`
 **Cause:** Too much time elapsed between search and order placement. Quotes have a short TTL.
-**Fix:** Re-run `peaqos scale search` to get fresh quotes, then place the order immediately.
+**Fix:** Run `peaqos scale search` again. Show the user the new price and ask again, then order with the new search ID and quote ID.
 
-**Symptom:** Exit 2: `PAYMENT_RPC_ERROR` / `PAYMENT_TRANSFER_NOT_FOUND`
-**Cause:** The payment transaction was submitted but could not be verified on-chain (RPC lag or wrong chain).
-**Fix:** Check `PEAQOS_RPC_URL` is correct and reachable. If the tx was mined, keep the order ID and tx hash: `scale order create` always creates a new order, also with `--skip-payment` and `--payment-tx-hash`, so rerunning it opens a second order instead of repairing the first. Attach the proof to the existing order through the platform (orchestration API or its operator), then check `scale order status`.
+**Symptom:** Exit 2: `PAYMENT_RPC_ERROR`, `PAYMENT_TRANSFER_NOT_FOUND` or another payment code
+**Cause:** The Market could not confirm a payment.
+**Fix:** Do **not** pay again and do **not** run `scale order` again: every run creates a new order. Keep the order ID and any transaction hash, run `peaqos scale order status <order-id>`, and give both to the provider or the peaq team.
 
-**Symptom:** Order created but execution failed: status stuck at `active`
-**Cause:** The order was created and paid for but the execute step failed.
-**Fix:** Check `peaqos scale order status <order-id>`. If the order is still active, execution can be retried. If the service is unavailable, dispute the order.
+**Symptom:** Exit 2: `AGENT_SPEND_LIMIT_EXCEEDED` or `AGENT_DAILY_LIMIT_EXCEEDED`
+**Cause:** The price is above `--budget-amount` or above the pairing's limits.
+**Fix:** Nothing to work around. Show the user the price and ask before raising a limit.
+
+**Symptom:** An order fails or stops before `delivered`
+**Cause:** The execution step failed or is still running. Order states: `created`, `payment_pending`, `ready`, `executing`, `delivered`, `confirmed`; or `disputed`, `cancelled`, `failed`, `handoff`.
+**Fix:** Read order and payment state with `peaqos scale order status <order-id>`. Do not place a second order while a payment is open. If it was paid and not delivered, dispute it.
+
+**Symptom:** Exit 2: `ORDER_NOT_DELIVERED`
+**Cause:** `order received` before the service was delivered.
+**Fix:** Wait and check the status, or dispute the order.
 
 **Symptom:** Exit 2: `ORDER_CLOSED`
-**Cause:** Attempted to execute, confirm, or dispute an order that is already in a terminal state.
-**Fix:** Check the current status with `peaqos scale order status <order-id>`. Terminal states: `closed`, `cancelled`, `disputed`.
+**Cause:** The order is already confirmed, disputed, cancelled or failed.
+**Fix:** `peaqos scale order status <order-id>` shows which one.
+
+**Symptom:** `ONEM2M_SUBMISSION_UNKNOWN` or `ONEM2M_ACTION_TIMEOUT`
+**Cause:** The device command was sent, but its result is unknown.
+**Fix:** Do not send it again. Check the state of the device first.
 
 ---
 
 ## Phase: Stream (exit 1, 2, or 3)
 
-**Symptom:** `peaqos stream --help` fails / `No such command 'stream'`
-**Cause:** The installed CLI is missing a command group included in CLI 0.0.9.
-**Fix:** `pip install --upgrade peaq-os-cli`, then `peaqos --version` to confirm.
-
-**Symptom:** Exit 2 on `stream grant` or `stream distribute`: key-commitment mismatch
+**Symptom:** Key-commitment mismatch on `stream grant` (exit 2) or `stream distribute` (exit 1)
 **Cause:** Wrong owner X25519 private key: it doesn't match the owner public key used at publish time. The most common Stream failure.
 **Fix:** Use the exact owner key file from `stream publish`. There is no recovery with a different key.
 
@@ -373,11 +359,15 @@ If you installed from source, pull the latest and reinstall with `pip install -e
 
 **Symptom:** `stream pay --chain solana`: missing dependency error
 **Cause:** Solana extra not installed.
-**Fix:** `pip install "peaq-os-sdk[solana]"`. Also pass `--rpc-url` (required for solana and base).
+**Fix:** `pip install 'peaq-os-cli[solana,ows]'`. Also pass `--rpc-url` (required for solana and base).
+
+**Symptom:** `stream pay` fails with a connection error or without a transaction hash
+**Cause:** The connection dropped. The money may have left although the message says the transfer failed.
+**Fix:** Do not retry yet. Check the paying wallet on the chain's explorer. If a transfer is there, submit its hash with `peaqos stream payproof`. If none is there, it can still arrive. Do not pay again until it is certain that the first transfer can no longer go through, and only with a new yes.
 
 **Symptom:** `stream pay` transfer succeeded but proof submission failed
 **Cause:** Confirmation endpoint unreachable or rejected the proof.
-**Fix:** Do NOT pay again: the tx hash was already printed to stdout. Resubmit with `peaqos stream payproof --tx-hash <hash> ...`.
+**Fix:** Do NOT pay again: use the hash from the output. Resubmit with `peaqos stream payproof --tx-hash <hash> ...`.
 
 **Symptom:** `scale order` with an x402 service fails after `[4/6] Recording payment proof`
 **Cause:** Execution failed after the signed authorization was recorded.

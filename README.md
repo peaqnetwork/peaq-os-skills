@@ -1,8 +1,6 @@
 # peaqOS Agent Skills
 
-A growing library of agent skills for [peaqOS](https://peaq.xyz): on-chain identity and financial rails for autonomous machines. Install any skill to your agent with a single command and let it drive the full onboarding and management flow using the peaqOS CLI.
-
----
+Agent skills for [peaqOS](https://peaq.xyz): on-chain identity and financial rails for autonomous machines. Install a skill and your agent can guide you through onboarding and managing machines with the peaqOS CLI.
 
 ## Install
 
@@ -10,67 +8,40 @@ A growing library of agent skills for [peaqOS](https://peaq.xyz): on-chain ident
 npx skills add peaqnetwork/peaq-os-skills
 ```
 
-Auto-detects your installed agent (Claude Code, Cursor, Windsurf) and installs to the correct skills directory.
-
----
+This uses the open source `skills` installer from npm. It finds your agent (for example Claude Code, Cursor or Windsurf) and installs to its skills folder.
 
 ## Available skills
 
 | Skill | What it does |
 |-------|-------------|
-| `peaqos` | Economics 2.0 activation, lifecycle, MCR, monetization, and staged Solana mainnet onboarding |
-
-More skills coming as peaqOS expands.
-
----
+| [`peaqos`](skills/peaqos/README.md) | Everything the `peaqos` CLI does: machine activation on peaq and Solana, lifecycle and subscriptions, events and MCR, monetization, Stream data sales, Verify reads, and the Machine Market (paused) |
 
 ## Requirements
 
 - Node.js ≥ 18
 - Python ≥ 3.10
-- [`peaq-os-cli`](https://github.com/peaqnetwork/peaq-os-cli-py) 0.1.5 or newer installed
-- Solana onboarding also needs the `[solana,ows]` extras: `pip install -U 'peaq-os-cli[solana,ows]'`. The skill checks for the terminal-first flow (`activate --help` lists `--max-in`) before proceeding.
-- For OWS encrypted key storage: `pip install "peaq-os-sdk[ows]"`
-
----
-
-## Skill structure
-
-Each skill in this repo is framework-agnostic by design. `AGENT-PROMPT.md` contains all the orchestration logic in plain language: adapters for each agent are thin wrappers that wire it into that agent's skill system.
-
-```
-skills/
-└── peaqos/
-    ├── AGENT-PROMPT.md       # Framework-agnostic orchestration
-    ├── GUIDE.md              # Full operator manual
-    ├── knowledge/            # Reference files read at runtime
-    ├── adapters/             # One adapter per supported agent
-    └── manifest.json         # Skill metadata
-```
-
----
+- [`peaq-os-cli`](https://pypi.org/project/peaq-os-cli/) 0.1.5 or newer: `pip install -U peaq-os-cli`
+- For encrypted wallets: `pip install -U 'peaq-os-cli[ows]'`
+- For Solana: `pip install -U 'peaq-os-cli[solana,ows]'`
 
 ## Development
 
-To test locally after cloning, no npm install is needed: just run the install script directly with `node`:
+Each skill is a folder under `skills/`. `AGENT-PROMPT.md` holds all the logic in plain language. `SKILL.md` is the entry file every agent loads, and `adapters/` has one per supported agent; they only point to `AGENT-PROMPT.md`. `manifest.json` holds the metadata.
+
+This repo has its own small installer for tests from a clone. It needs no `npm install`:
 
 ```bash
 git clone https://github.com/peaqnetwork/peaq-os-skills
 cd peaq-os-skills
-
-# See available skills
 node bin/skills.js list
-
-# Install a skill to your local agent
-node bin/skills.js add peaqos --agent claude-code
+node bin/skills.js add peaqos --agent claude-code --dir "$(mktemp -d)"   # test install into an empty folder
+node bin/skills.js add peaqos --agent claude-code                        # install for your agent
 ```
 
-Then open a Claude Code session in a clean working directory and invoke `/peaqos`.
+If the skill is already installed, it asks first. A yes deletes the installed folder, including your own changes in it.
 
-To add a new skill, create a folder under `skills/` following the structure in `skills/peaqos/`. At minimum you need `AGENT-PROMPT.md`, `manifest.json`, and an adapter for each supported agent under `adapters/`.
-
----
+To add a skill, copy the structure of `skills/peaqos/`. You need at least `SKILL.md`, `AGENT-PROMPT.md`, `manifest.json` and an adapter for each supported agent. Then check it with the first two `node` commands above.
 
 ## Learn more
 
-For further information on peaqOS see the [docs](https://docs.peaq.xyz/home).
+[peaqOS documentation](https://docs.peaq.xyz/home)

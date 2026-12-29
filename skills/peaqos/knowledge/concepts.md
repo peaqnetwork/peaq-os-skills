@@ -7,11 +7,11 @@ when talking to non-technical operators; use the technical versions with develop
 
 ## peaqID / DID
 
-**Technical:** Economics 2.0 uses `did:peaq:<decimal machine id>`. The ID is `uint256(keccak256(abi.encode(machineType, credentialSubject)))`. Those two identity inputs cannot change. CLI activation and machine status serialize IDs as decimal strings.
+**Technical:** `did:peaq:<decimal machine id>`. The ID is `uint256(keccak256(abi.encode(machineType, credentialSubject)))`. Those two identity inputs cannot change. CLI activation and machine status serialize IDs as decimal strings.
 
-The DID document contains `verificationMethods`, `authentication` and `serviceEndpoints`. See `GUIDE.md#did-document` for the schema. Documentation and API URLs belong in service endpoints.
+The DID document contains `verificationMethods`, `authentication` and `serviceEndpoints`. See the [schema](../GUIDE.md#did-document). Documentation and API URLs belong in service endpoints.
 
-**Plain English:** A permanent identity for the machine, independent of its owner's wallet. Legacy 1.0 machines use `did:peaq:0x<address>`.
+**Plain English:** A permanent identity for the machine, independent of its owner's wallet. (An operator DID, `did:peaq:0x<address>`, names a wallet, not a machine.)
 
 ---
 
@@ -26,8 +26,7 @@ The DID document contains `verificationMethods`, `authentication` and `serviceEn
 ## Machine Credit Rating (MCR)
 
 **Technical:** A score (0 to 100) and tier label computed by the peaqOS MCR API from on-chain
-event history, bond status, trust levels, and FX-adjusted revenue. Queried at `GET /mcr/{did}`. `qualify mcr` and `show machine` use decimal DIDs at the MCR host of the selected deployment, `mcr.peaq.xyz` on `peaq-mainnet`. Operator DIDs always identify an address.
-Updated periodically by an off-chain indexer: there's typically a short lag after new events.
+event history, bond status, trust levels, and FX-adjusted revenue. Served by `mcr.peaq.xyz` on `peaq-mainnet`; `peaqos qualify mcr` and `peaqos show` read it. New events appear after a short delay.
 
 **Tiers:**
 | Score | Rating |
@@ -39,16 +38,15 @@ Updated periodically by an off-chain indexer: there's typically a short lag afte
 | ≥ 45  | BB     |
 | ≥ 30  | B      |
 | < 30 or unbonded | NR (no rating) |
-| Fresh machine, no events yet | Provisioned |
+| Not enough events and history yet | Provisioned |
 
-**Plain English:** Think of it as a credit score for your machine. Higher scores unlock better
-terms with DePIN service providers. A fresh machine starts as "Provisioned": submit events to build history.
+**Plain English:** A credit score for your machine. A fresh machine starts as "Provisioned" with score 0. It gets a rating after enough events over a sustained time. Do not promise a score or a date.
 
 ---
 
 ## Trust Level
 
-Controls how much weight an event carries in the MCR calculation.
+Controls how much weight an event carries in the MCR calculation. You choose it per event, so claim only what you can honestly support.
 
 | Value | CLI flag | Meaning | MCR weight |
 |-------|----------|---------|------------|
@@ -61,16 +59,16 @@ than "here's the blockchain proof" (onchain) or "my tamper-proof chip signed thi
 
 ---
 
-## Verify {#verify}
+## Verify
 
-**Technical:** Verify is peaq's attestation layer for machines, experimental in v1. It keeps two independent records per machine in the `AttestationRegistry` on peaq (this release covers peaq mainnet Verify only, and mainnet Verify is EVM-only), read through the Verify API (`GET /v1/verify/machines/{machineId}`), the SDKs and `peaqos verify status`:
+**Technical:** Verify is peaq's attestation layer for machines, experimental in v1. It keeps two independent records in the `AttestationRegistry` on peaq, one for the operator address (`kyb`) and one for the machine ID (`chip`) (this release covers peaq mainnet Verify only, and mainnet Verify is EVM-only), read through the Verify API (`GET /v1/verify/machines/{machineId}`), the SDKs and `peaqos verify status`:
 
 | Topic | Recorded on | A `verified` record means |
 |-------|-------------|---------------------------|
 | `kyb` | The machine's current operator address | peaq recorded an on-chain KYB attestation for the operator address after due diligence on the operator's business. Every machine the address operates reads the same status. |
 | `chip` | The machine ID | The machine's secure element signed a challenge and its certificate chained to the manufacturer root. |
 
-Each topic reads `unverified` (no record yet; the normal state of an existing machine), `verified`, `expired` or `revoked`. Revocation wins over expiry. There is no aggregate verified flag.
+Each topic reads `unverified` (no record yet; the normal state of an existing machine), `verified`, `expired` or `revoked`. `chip` can also read `lapsed`: the record exists, but the registry cannot confirm right now that the machine is homed on peaq, not relocating, and in an Active or Grace subscription. Revocation wins over expiry, and both win over `lapsed`. There is no combined verified flag.
 
 v1 supports one chip: Infineon OPTIGA Trust M Express with a leaf certificate under the Infineon CA306 chain (profile `infineon-optiga-trust-m-express-ca306/1`). The CLI and SDK only read records and build local chip preflight evidence; peaq's onboarding service submits that evidence through Bearer-protected routes, peaq is the only attester, and `chip` reads `verified` once peaq records the chip attestation (an accepted submission alone is not a verified chip). Scope on peaq mainnet is EVM-only: peaq-homed machines get a result, Solana-homed machines get `503 VERIFY_READ_UNAVAILABLE`, and chip intake binds an EVM chain ID and DID controller.
 
@@ -82,7 +80,7 @@ Verify attests the machine, not individual events. It does not change the MCR sc
 
 ## Solana home
 
-**Technical:** `peaqos activate --chain solana` creates the machine's identity record, DID document and Machine NFT as Solana accounts owned by a Solana owner key. The bond is escrowed and settled on Solana in PEAQ or USDC and booked on peaq, where the subscription and the MCR stay. peaq's Trust Validator node carries the credit, status and link messages between the chains. A peaq operator wallet registers the owner wallet on peaq once and receives the machine's points and revenue there.
+**Technical:** `peaqos activate --chain solana` creates the machine's identity record, DID document and Machine NFT as Solana accounts that name a Solana key as owner. The bond is escrowed and settled on Solana in PEAQ or USDC and booked on peaq, where the subscription and the MCR stay. peaq's Trust Validator node carries the credit, status and link messages between the chains. A peaq operator wallet registers the owner wallet on peaq once and receives the machine's points and revenue there.
 
 **Plain English:** The machine lives on Solana, its subscription and credit rating stay on peaq. One wallet on each chain: the Solana one pays the bond and owns the machine, the peaq one signs a one-time registration. Once the bond is settled it cannot be cancelled.
 
@@ -90,9 +88,9 @@ Verify attests the machine, not individual events. It does not change the MCR sc
 
 ## Bond Status
 
-Economics 2.0 bonds PEAQ in `MachineSubscription`. Tiers are `entry`, `basic` and `pro`. The tier price is converted at the oracle rate; voucher credit reduces the net payment. Preview before spending because quotes change. Settlement can be PEAQ or USDT. The bond is not withdrawable.
+The bond is PEAQ held in `MachineSubscription`. Tiers are `entry`, `basic` and `pro`. The tier price is converted at the oracle rate; voucher credit reduces the net payment. Preview before spending because quotes change. **The bond cannot be withdrawn.**
 
-Renewal uses the stored tier and extends from the stored period end. Suspend and resume do not change the subscription. Bonding and onboarding credits accrue to the owner, even when a controller pays for renewal.
+Renewal uses the stored tier and extends from the stored period end. Suspend and resume do not change the subscription, so a suspended machine still costs the same. Bonding and onboarding credits accrue to the owner, even when a controller pays for renewal.
 
 ---
 
@@ -131,7 +129,9 @@ The owner can transfer the NFT and set or clear its controller. The controller c
 
 The Machine Market is a service marketplace where machines can buy and sell capabilities. It sits on top of peaqOS on-chain identity: a machine needs a peaqID before it can enter the Market.
 
-**Plain English:** Think of it as an app store for machine services. A machine can search for services it needs (price feeds, compute, storage), place orders, and pay for them: all autonomously.
+**It is paused: not open to new partners yet.** Only active, bonded machines homed on peaq or Solana are accepted.
+
+**Plain English:** An app store for machine services. A machine can search for services it needs (price feeds, compute, storage), order and pay for them.
 
 ---
 
@@ -145,10 +145,10 @@ Registering a machine in the Market (`peaqos scale machine onboard`) is separate
 
 An AI agent (like a Claude or LangChain instance) must be paired to a machine before it can search or order on its behalf. Pairing involves:
 1. The CLI requesting a challenge from the API
-2. The agent signing the challenge with its own key (EIP-191)
+2. The agent signing the challenge with its own key (EIP-191 for an EVM key, Ed25519 for a Solana key)
 3. The API verifying the signature and creating the pairing
 
-The result is a **pairing token**: a bearer credential that authorises the agent to act for that machine. The token is shown **once** and must be stored securely. It is passed to search and order commands via `--pairing-token-file`.
+The result is a **pairing token**: a bearer credential that authorises the agent to act for that machine. The token is shown **once**, lasts one hour by default and must be stored securely. `peaqos scale agent refresh` issues a new one. It is passed to search and order commands via `--pairing-token-file`.
 
 ---
 
@@ -174,12 +174,13 @@ When creating an agent pairing, operators can set a delegation policy that limit
 ## Market Orders and Payment
 
 Placing an order (`peaqos scale order <service-id>`) commits to purchasing a service. Orders go through a lifecycle:
-- `pending` → `active` → `delivered` → `closed`
+- `created` → `payment_pending` → `ready` → `executing` → `delivered` → `confirmed`
+- or `disputed`, `cancelled`, `failed`, `handoff`
 
 **Payment rails:**
-- **Not required**: some services have no cost: order flows straight to execution
-- **Wallet payment (EVM)**: funds are transferred on-chain; the CLI creates a payment intent, sends the transfer, and submits a proof automatically (OWS wallets handle this without manual steps)
-- **Escrow**: funds are locked in a smart contract until the order is confirmed or disputed
+- **Not required**: the Market takes no payment and the order goes straight to execution. The service can still bill an account outside the order; the quote's notes say so
+- **x402**: the CLI signs the provider's payment challenge with the active wallet, and the provider is paid when the order runs. The Market accepts payment proofs for this rail only
+- **External**: payment and service run outside the Market. `peaqos scale order` cannot finish such an order
 
 **Execution modes:**
 - **Native**: the service executes directly and returns a result in the API response (HTTP 200)
@@ -190,7 +191,7 @@ Placing an order (`peaqos scale order <service-id>`) commits to purchasing a ser
 ## Order Confirmation and Disputes
 
 After execution, the buyer confirms or disputes:
-- `peaqos scale order received`: confirms delivery, releases held payment to the provider
+- `peaqos scale order received`: confirms delivery; a held payment becomes `release_pending`. No dispute is possible afterwards
 - `peaqos scale order dispute --reason "..."`: flags a problem, freezes payment pending resolution
 
 **Plain English:** Like accepting or rejecting a delivery. Confirm if the service did what it promised; dispute if it didn't.
@@ -201,7 +202,7 @@ After execution, the buyer confirms or disputes:
 
 Stream is the *data* side of the machine economy: a machine signs the data it produces, encrypts it, and sells access. Where Scale lets a machine **buy services**, Stream lets it **sell data**.
 
-**Plain English:** The machine's sensor output becomes a product. Buyers can verify the data really came from that machine before paying, and they can only decrypt what they've been granted.
+**Plain English:** The machine's sensor output becomes a product. Every chunk is signed, and buyers can only decrypt what they've been granted. Before paying, ask the seller to show that the signing key belongs to the machine.
 
 ---
 
@@ -221,7 +222,7 @@ Each chunk key is wrapped separately to each authorized recipient's X25519 publi
 
 ## Stream Payment and Delivery
 
-The buyer pays on-chain (`peaqos stream pay`: peaq, Base, or Solana) and submits the tx hash as proof; the seller waits for confirmation and delivers access files (`peaqos stream distribute`, S3 delivery). At the SDK level there is also a machine-to-machine **P2P delivery channel** (`peaqos-p2p` transport) that streams encrypted chunks directly between seller and buyer: SDK-only for now, no CLI flag.
+The buyer pays on-chain (`peaqos stream pay`: peaq, Base, or Solana, with real money on mainnet) and submits the tx hash as proof; the seller waits for confirmation and delivers access files (`peaqos stream distribute`, S3 delivery). At the SDK level there is also a machine-to-machine **P2P delivery channel** (`peaqos-p2p` transport) that streams encrypted chunks directly between seller and buyer: SDK-only for now, no CLI flag.
 
 ---
 
